@@ -40,7 +40,7 @@ class App extends Component {
     this.allowWritingJsonToSettings = false;
   }
 
-  componentWillMount() {
+  UNSAFE_componentWillMount() {
     try {
       this.setFreshInstall();
 

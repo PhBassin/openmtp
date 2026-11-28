@@ -247,7 +247,7 @@ class FileExplorer extends Component {
     this.registerUsbHotplug();
   }
 
-  componentWillReceiveProps({
+  UNSAFE_componentWillReceiveProps({
     directoryLists: nextDirectoryLists,
     showDirectoriesFirst: nextShowDirectoriesFirst,
   }) {

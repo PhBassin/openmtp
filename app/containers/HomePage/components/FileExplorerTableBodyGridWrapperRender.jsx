@@ -31,7 +31,7 @@ class FileExplorerTableBodyGridWrapperRender extends PureComponent {
     this.recursiveFilesFetch(tableSort);
   }
 
-  componentWillReceiveProps({
+  UNSAFE_componentWillReceiveProps({
     classes, // eslint-disable-line no-unused-vars
     tableSort: nextTableSort,
     directoryGeneratedTime: nextDirectoryGeneratedTime,

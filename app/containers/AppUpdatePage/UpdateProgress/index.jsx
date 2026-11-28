@@ -21,7 +21,7 @@ class ProgressbarPage extends Component {
     };
   }
 
-  componentWillMount() {
+  UNSAFE_componentWillMount() {
     ipcRenderer.on(
       'appUpdatesProgressBarCommunication',
       (event, { ...args }) => {

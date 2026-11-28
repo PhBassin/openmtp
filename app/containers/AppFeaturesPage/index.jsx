@@ -9,7 +9,7 @@ import WhatsNew from '../Onboarding/components/WhatsNew';
 import { APP_FEATURES_PAGE_TITLE } from '../../templates/appFeaturesPage';
 
 class AppFeaturesPage extends Component {
-  componentWillMount() {
+  UNSAFE_componentWillMount() {
     resetOverFlowY();
   }
 

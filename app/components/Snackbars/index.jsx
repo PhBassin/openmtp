@@ -10,7 +10,7 @@ class Snackbars extends PureComponent {
     this.snackbarOpen = false;
   }
 
-  componentWillMount() {
+  UNSAFE_componentWillMount() {
     this.fireSnackbar();
   }
 

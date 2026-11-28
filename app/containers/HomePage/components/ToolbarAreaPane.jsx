@@ -71,7 +71,7 @@ class ToolbarAreaPane extends PureComponent {
     };
   }
 
-  componentWillMount() {
+  UNSAFE_componentWillMount() {
     ipcRenderer.on(
       'fileExplorerToolbarActionCommunication',
       this.fileExplorerToolbarActionCommunicationEvent
