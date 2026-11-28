@@ -11,13 +11,29 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # only cancel outdated pull request runs, every push to develop is built
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    name: build (${{ matrix.arch }})
     # macOS is required: the postinstall step rebuilds macOS-only native
-    # modules (usb-detection, node-mac-permissions) for Electron.
-    runs-on: macos-15
+    # modules (usb-detection, node-mac-permissions) for Electron, and
+    # electron-builder bundles the MTP binaries of the host architecture,
+    # so each architecture is built on a runner of that architecture.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+            app-dir: dist/mac-arm64
+            bin-dir: arm64
+          - arch: x64
+            runner: macos-15-intel
+            app-dir: dist/mac
+            bin-dir: amd64
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -36,9 +52,8 @@ jobs:
           cache: yarn
 
       # internals/scripts/CheckYarn.js (preinstall) requires npm <= 8.16.0.
-      # create-dmg 7+ requires Node 18+.
-      - name: Install build tools
-        run: npm install -g npm@8.16.0 create-dmg@6
+      - name: Install npm 8.16.0
+        run: npm install -g npm@8.16.0
 
       - name: Install dependencies
         run: yarn install --frozen-lockfile
@@ -49,23 +64,49 @@ jobs:
       - name: Test
         run: yarn test
 
-      - name: Attempt to generate unsigned macOS app
-        run: |
-          export CSC_IDENTITY_AUTO_DISCOVERY=false
-          yarn package-mac-without-notarize-no-verify 2>&1 || true
+      - name: Build
+        run: yarn build-no-verify
 
-      - name: Check if macOS app was generated
-        run: test -e dist/mac-arm64/OpenMTP.app || test -e dist/mac/OpenMTP.app
+      # Code signing is disabled for this step only: CI has no signing
+      # identity. The release configuration (forceCodeSigning) is unchanged.
+      - name: Package unsigned macOS app and disk image
+        env:
+          ELECTRON_NOTARIZE: 'NO'
+        run: >-
+          yarn electron-builder
+          --config electron-builder-config.js
+          -c.forceCodeSigning=false
+          -c.mac.identity=null
+          --mac dmg
+          --publish never
 
-      - name: Attempt to create disk image for generated macOS app
+      - name: Check that the macOS app is complete
         run: |
-          APP_PATH=$(ls -d dist/mac*/OpenMTP.app | head -n 1)
+          APP="${{ matrix.app-dir }}/OpenMTP.app"
+          test -x "$APP/Contents/MacOS/OpenMTP"
+          test -f "$APP/Contents/Resources/app.asar"
+          test -x "$APP/Contents/Resources/bin/mtp-cli"
+          test -f "$APP/Contents/Resources/bin/${{ matrix.bin-dir }}/kalam.dylib"
+          file "$APP/Contents/MacOS/OpenMTP"
+
+      - name: Verify disk image and compute checksum
+        run: |
+          shopt -s nullglob
+          dmgs=(dist/*.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ]; then
+            echo "Expected exactly one disk image, found ${#dmgs[@]}: ${dmgs[*]}"
+            exit 1
+          fi
+          hdiutil verify "${dmgs[0]}"
           mkdir dist/dmg
-          create-dmg "$APP_PATH" dist/dmg 2>&1 || true
-          shasum -a 256 dist/dmg/* >> dist/dmg/CHECKSUM_SHA256.txt
+          mv "${dmgs[0]}" dist/dmg/
+          cd dist/dmg
+          shasum -a 256 *.dmg > CHECKSUM_SHA256.txt
+          cat CHECKSUM_SHA256.txt
 
       - name: Upload disk image and checksum as artifact
         uses: actions/upload-artifact@v7
         with:
-          name: 'Disk Image'
+          name: disk-image-${{ matrix.arch }}
           path: dist/dmg/
+          if-no-files-found: error
