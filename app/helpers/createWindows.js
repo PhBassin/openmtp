@@ -60,13 +60,15 @@ const focusAndShow = (windowObj) => {
  * - An already opened window is reused (and brought to front when `focus` is true).
  * - When `existingWindowTitle` is given, an untracked window whose title contains it is
  *   brought to front and returned instead.
- * - Errors are logged and `undefined` is returned.
+ * - Errors are logged (labelled with `catchLogName`, which defaults to `name`) and
+ *   `undefined` is returned.
  */
 export const createWindowOpener = ({
   name,
   route,
   options,
   existingWindowTitle,
+  catchLogName = name,
 }) => {
   let windowObj = null;
 
@@ -111,7 +113,7 @@ export const createWindowOpener = ({
 
       return windowObj;
     } catch (e) {
-      log.error(e, `createWindows -> ${name}`);
+      log.error(e, `createWindows -> ${catchLogName}`);
     }
   };
 };
@@ -248,6 +250,8 @@ export const faqsWindow = createWindowOpener({
 export const helpPhoneNotConnectingWindow = createWindowOpener({
   name: 'helpPhoneNotConnectingWindow',
   route: 'helpPhoneNotConnectingPage',
+  // label kept from the original code, which differs from `name`
+  catchLogName: 'helpPhoneIsNotConnectingWindow',
   existingWindowTitle: HELP_PHONE_IS_NOT_CONNECTING,
   options: HELP_WINDOW_OPTIONS,
 });
