@@ -523,3 +523,141 @@ describe('without the deprecated isRenderedPage parameter', () => {
     expect(source).not.toMatch(/remote\.BrowserWindow/);
   });
 });
+
+describe('shared window helpers', () => {
+  it('are exported as functions', () => {
+    expect({
+      buildWindowConfig: typeof windows.buildWindowConfig,
+      createRemoteEnabledWindow: typeof windows.createRemoteEnabledWindow,
+      createWindowOpener: typeof windows.createWindowOpener,
+    }).toEqual({
+      buildWindowConfig: 'function',
+      createRemoteEnabledWindow: 'function',
+      createWindowOpener: 'function',
+    });
+  });
+
+  describe('buildWindowConfig', () => {
+    it('merges the window options into the common configuration', () => {
+      expect(windows.buildWindowConfig({ width: 10, resizable: true })).toEqual(
+        { ...baseConfig, width: 10, resizable: true }
+      );
+    });
+
+    it('reads the background color at each call', () => {
+      const { getWindowBackgroundColor } = require('../windowHelper');
+
+      getWindowBackgroundColor.mockReturnValueOnce('#000000');
+
+      expect(windows.buildWindowConfig({}).backgroundColor).toBe('#000000');
+      expect(windows.buildWindowConfig({}).backgroundColor).toBe(
+        BACKGROUND_COLOR
+      );
+    });
+  });
+
+  describe('createRemoteEnabledWindow', () => {
+    it('creates a BrowserWindow with the given configuration and enables remote on it', () => {
+      const config = { width: 10 };
+      const win = windows.createRemoteEnabledWindow(config);
+
+      expect(BrowserWindow).toHaveBeenCalledWith(config);
+      expect(win).toBe(createdWindows[0]);
+      expect(remote.enable).toHaveBeenCalledWith(win.webContents);
+    });
+  });
+
+  describe('createWindowOpener', () => {
+    const makeOpener = (overrides = {}) =>
+      windows.createWindowOpener({
+        name: 'testWindow',
+        route: 'testPage',
+        options: { width: 10 },
+        ...overrides,
+      });
+
+    it('returns an opener that creates, loads and returns the window', () => {
+      const win = makeOpener()();
+
+      expect(BrowserWindow).toHaveBeenCalledWith({ ...baseConfig, width: 10 });
+      expect(remote.enable).toHaveBeenCalledWith(win.webContents);
+      expect(win.loadURL).toHaveBeenCalledWith(`${LOAD_URL_PATH}#testPage`);
+      win.emitWeb('did-finish-load');
+      expect(win.calls).toEqual(['show', 'focus']);
+    });
+
+    it('honours focus = false on load and on reuse', () => {
+      const openWindow = makeOpener();
+      const win = openWindow(false);
+
+      win.emitWeb('did-finish-load');
+      expect(openWindow(false)).toBe(win);
+      expect(win.calls).toEqual([]);
+    });
+
+    it('focuses then shows the open window on reuse', () => {
+      const openWindow = makeOpener();
+      const win = openWindow();
+
+      expect(openWindow()).toBe(win);
+      expect(win.calls).toEqual(['focus', 'show']);
+      expect(BrowserWindow).toHaveBeenCalledTimes(1);
+    });
+
+    it('forgets the window once it is closed', () => {
+      const openWindow = makeOpener();
+      const first = openWindow();
+
+      first.emit('closed');
+
+      expect(openWindow()).not.toBe(first);
+      expect(BrowserWindow).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a separate window per opener', () => {
+      const a = makeOpener()();
+      const b = makeOpener({ name: 'otherWindow', route: 'otherPage' })();
+
+      expect(a).not.toBe(b);
+      expect(BrowserWindow).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not look up existing windows without existingWindowTitle', () => {
+      makeOpener()();
+
+      expect(BrowserWindow.getAllWindows).not.toHaveBeenCalled();
+    });
+
+    it('returns a window matching existingWindowTitle without loading it', () => {
+      const existing = makeFakeWindow({}, 'My Page');
+
+      BrowserWindow.getAllWindows.mockReturnValue([existing]);
+
+      const result = makeOpener({ existingWindowTitle: 'My Page' })(false);
+
+      expect(result).toBe(existing);
+      expect(existing.calls).toEqual(['focus', 'show']);
+      expect(createdWindows[0].loadURL).not.toHaveBeenCalled();
+    });
+
+    it('labels its logs with the window name', () => {
+      const win = makeOpener()();
+      const error = new Error('boom');
+
+      win.onerror(error);
+      expect(log.error).toHaveBeenCalledWith(
+        error,
+        'createWindows -> testWindow -> onerror'
+      );
+
+      BrowserWindow.mockImplementationOnce(() => {
+        throw error;
+      });
+      expect(makeOpener()()).toBeUndefined();
+      expect(log.error).toHaveBeenCalledWith(
+        error,
+        'createWindows -> testWindow'
+      );
+    });
+  });
+});
