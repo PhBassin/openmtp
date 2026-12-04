@@ -479,6 +479,19 @@ describe('FileExplorerRepository (characterization)', () => {
     expect(repository.kalamMtpDataSource.listStorages).toHaveBeenCalledTimes(1);
   });
 
+  it('reads the MTP mode setting again on every call when the mode is read lazily (listFiles)', async () => {
+    getMtpModeSetting
+      .mockReturnValueOnce('legacy')
+      .mockReturnValueOnce('kalam');
+
+    await repository.listFiles({ deviceType: 'mtp', filePath, storageId });
+    await repository.listFiles({ deviceType: 'mtp', filePath, storageId });
+
+    expect(getMtpModeSetting).toHaveBeenCalledTimes(2);
+    expect(repository.legacyMtpDataSource.listFiles).toHaveBeenCalledTimes(1);
+    expect(repository.kalamMtpDataSource.listFiles).toHaveBeenCalledTimes(1);
+  });
+
   it('propagates a failing checkIf before reading the MTP mode (listFiles)', async () => {
     checkIf.mockImplementation(() => {
       throw 'assert failed';
