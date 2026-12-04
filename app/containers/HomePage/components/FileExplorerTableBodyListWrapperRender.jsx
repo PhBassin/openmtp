@@ -27,7 +27,7 @@ export default class FileExplorerTableBodyListWrapperRender extends PureComponen
     this.recursiveFilesFetch(tableSort);
   }
 
-  componentWillReceiveProps({
+  UNSAFE_componentWillReceiveProps({
     tableSort: nextTableSort,
     directoryGeneratedTime: nextDirectoryGeneratedTime,
     directoryLists: nextDirectoryLists,

@@ -14,7 +14,7 @@ import {
 import HelpPhoneNotRecognized from './components/HelpPhoneNotRecognized';
 
 class FaqsPage extends Component {
-  componentWillMount() {
+  UNSAFE_componentWillMount() {
     resetOverFlowY();
   }
 

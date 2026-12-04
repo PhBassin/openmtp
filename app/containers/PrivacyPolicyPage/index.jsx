@@ -18,7 +18,7 @@ import { styles } from './styles';
 import { PATHS } from '../../constants/paths';
 
 class PrivacyPolicyPage extends Component {
-  componentWillMount() {
+  UNSAFE_componentWillMount() {
     resetOverFlowY();
   }
 

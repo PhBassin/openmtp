@@ -9,7 +9,7 @@ import KeyboadShortcuts from './components/KeyboadShortcuts';
 import { KEYBOARD_SHORTCUTS_PAGE_TITLE } from '../../templates/keyboardShortcutsPage';
 
 class KeyboardShortcutsPage extends Component {
-  componentWillMount() {
+  UNSAFE_componentWillMount() {
     resetOverFlowY();
   }
 

@@ -50,7 +50,7 @@ class AppUpdatePage extends Component {
     };
   }
 
-  componentWillMount() {
+  UNSAFE_componentWillMount() {
     ipcRenderer.on('appUpdatesUpdateAvailableCommunication', (event, args) => {
       this.setState({ releaseInfo: { ...args } });
     });
