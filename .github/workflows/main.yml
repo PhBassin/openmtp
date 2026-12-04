@@ -2,38 +2,111 @@ name: CI
 
 on:
   push:
-    branches: [ master ]
+    branches: [develop]
   pull_request:
-    branches: [ master ]
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # only cancel outdated pull request runs, every push to develop is built
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
-    runs-on: macOS-11.00
+    name: build (${{ matrix.arch }})
+    # macOS is required: the postinstall step rebuilds macOS-only native
+    # modules (usb-detection, node-mac-permissions) for Electron, and
+    # electron-builder bundles the MTP binaries of the host architecture,
+    # so each architecture is built on a runner of that architecture.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+            app-dir: dist/mac-arm64
+            bin-dir: arm64
+          - arch: x64
+            runner: macos-15-intel
+            app-dir: dist/mac
+            bin-dir: amd64
+    runs-on: ${{ matrix.runner }}
     steps:
-      - name: Setup build environment
-        uses: actions/setup-node@v1
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # node-gyp 9 (bundled with npm 8) still imports distutils,
+      # which was removed from Python 3.12.
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
         with:
           node-version: '16.x'
-      - run: npm install -g cross-env create-dmg
-      - name: Cloning Git repository
-        uses: actions/checkout@v1
-      - name: Attempt to build OpenMTP
+          cache: yarn
+
+      # internals/scripts/CheckYarn.js (preinstall) requires npm <= 8.16.0.
+      - name: Install npm 8.16.0
+        run: npm install -g npm@8.16.0
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Test
+        run: yarn test
+
+      - name: Build
+        run: yarn build-no-verify
+
+      # Code signing is disabled for this step only: CI has no signing
+      # identity. The release configuration (forceCodeSigning) is unchanged.
+      - name: Package unsigned macOS app and disk image
+        env:
+          ELECTRON_NOTARIZE: 'NO'
+        run: >-
+          yarn electron-builder
+          --config electron-builder-config.js
+          -c.forceCodeSigning=false
+          -c.mac.identity=null
+          --mac dmg
+          --publish never
+
+      - name: Check that the macOS app is complete
         run: |
-          yarn
-          yarn build
-      - name: Attempt to generate unsigned macOS app
+          APP="${{ matrix.app-dir }}/OpenMTP.app"
+          test -x "$APP/Contents/MacOS/OpenMTP"
+          test -f "$APP/Contents/Resources/app.asar"
+          test -x "$APP/Contents/Resources/bin/mtp-cli"
+          test -f "$APP/Contents/Resources/bin/${{ matrix.bin-dir }}/kalam.dylib"
+          file "$APP/Contents/MacOS/OpenMTP"
+
+      - name: Verify disk image and compute checksum
         run: |
-          export CSC_IDENTITY_AUTO_DISCOVERY=false
-          yarn package-mac-without-notarize 2>&1 || true
-      - name: Check if macOS app was generated
-        run: test -e dist/mac/OpenMTP.app
-      - name: Attempt to create disk image for generated macOS app
-        run: |
+          shopt -s nullglob
+          dmgs=(dist/*.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ]; then
+            echo "Expected exactly one disk image, found ${#dmgs[@]}: ${dmgs[*]}"
+            exit 1
+          fi
+          hdiutil verify "${dmgs[0]}"
           mkdir dist/dmg
-          create-dmg dist/mac/OpenMTP.app dist/dmg 2>&1 || true
-          shasum dist/dmg/* >> dist/dmg/CHECKSUM_SHA256.txt
+          mv "${dmgs[0]}" dist/dmg/
+          cd dist/dmg
+          shasum -a 256 *.dmg > CHECKSUM_SHA256.txt
+          cat CHECKSUM_SHA256.txt
+
       - name: Upload disk image and checksum as artifact
-        uses: actions/upload-artifact@v1.0.0
+        uses: actions/upload-artifact@v7
         with:
-          name: 'Disk Image'
+          name: disk-image-${{ matrix.arch }}
           path: dist/dmg/
+          if-no-files-found: error
