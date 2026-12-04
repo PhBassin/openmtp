@@ -17,41 +17,122 @@ import { getRemoteWindow } from './remoteWindowHelpers';
 
 const remote = getRemoteWindow();
 
-let _nonBootableDeviceWindow = null;
-let _reportBugsWindow = null;
-let _privacyPolicyWindow = null;
-let _faqsWindow = null;
-let _helpPhoneIsNotConnectingWindow = null;
-let _appUpdateAvailableWindow = null;
-let _appFeaturesWindow = null;
-let _keyboardShortcutsWindow = null;
+// todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
+//  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
+
+/**
+ * Options shared by every window. `options` holds what is specific to one window.
+ */
+export const buildWindowConfig = (options) => ({
+  show: false,
+  title: APP_TITLE,
+  ...options,
+  webPreferences: {
+    nodeIntegration: true,
+    contextIsolation: false,
+    enableRemoteModule: true,
+  },
+  backgroundColor: getWindowBackgroundColor(),
+});
+
+export const createRemoteEnabledWindow = (config) => {
+  const windowObj = new BrowserWindow(config);
+
+  remote.enable(windowObj.webContents);
+
+  return windowObj;
+};
+
+const showAndFocus = (windowObj) => {
+  windowObj.show();
+  windowObj.focus();
+};
+
+const focusAndShow = (windowObj) => {
+  windowObj.focus();
+  windowObj.show();
+};
+
+/**
+ * Returns an opener `(focus = true) => BrowserWindow | undefined` for a single-instance window
+ * that loads `#${route}` of the app.
+ *
+ * - An already opened window is reused (and brought to front when `focus` is true).
+ * - When `existingWindowTitle` is given, an untracked window whose title contains it is
+ *   brought to front and returned instead.
+ * - Errors are logged and `undefined` is returned.
+ */
+export const createWindowOpener = ({
+  name,
+  route,
+  options,
+  existingWindowTitle,
+}) => {
+  let windowObj = null;
+
+  return (focus = true) => {
+    try {
+      if (windowObj) {
+        if (focus) {
+          focusAndShow(windowObj);
+        }
+
+        return windowObj;
+      }
+
+      const config = buildWindowConfig(options);
+      const existingWindow = existingWindowTitle
+        ? loadExistingWindow(BrowserWindow.getAllWindows(), existingWindowTitle)
+        : null;
+
+      // Behaviour kept from the original code: the new window is created
+      // even when an existing one is returned instead.
+      const newWindow = createRemoteEnabledWindow(config);
+
+      if (existingWindow) {
+        return existingWindow;
+      }
+
+      windowObj = newWindow;
+      windowObj.loadURL(`${PATHS.loadUrlPath}#${route}`);
+      windowObj.webContents.on('did-finish-load', () => {
+        if (focus) {
+          showAndFocus(windowObj);
+        }
+      });
+
+      windowObj.onerror = (error) => {
+        log.error(error, `createWindows -> ${name} -> onerror`);
+      };
+
+      windowObj.on('closed', () => {
+        windowObj = null;
+      });
+
+      return windowObj;
+    } catch (e) {
+      log.error(e, `createWindows -> ${name}`);
+    }
+  };
+};
 
 /**
  * Non Bootable Device Window
+ * A new window is created on every call, and creation errors are not caught.
  */
-
-const nonBootableDeviceCreateWindow = () => {
-  return new BrowserWindow({
-    title: `${APP_TITLE}`,
-    center: true,
-    show: false,
-    maximizable: false,
-    minimizable: false,
-    width: 480,
-    height: 320,
-    resizable: false,
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
-      enableRemoteModule: true,
-    },
-    backgroundColor: getWindowBackgroundColor(),
-  });
-};
+let _nonBootableDeviceWindow = null;
 
 export const nonBootableDeviceWindow = () => {
-  _nonBootableDeviceWindow = nonBootableDeviceCreateWindow();
-  remote.enable(_nonBootableDeviceWindow.webContents);
+  _nonBootableDeviceWindow = createRemoteEnabledWindow(
+    buildWindowConfig({
+      center: true,
+      maximizable: false,
+      minimizable: false,
+      width: 480,
+      height: 320,
+      resizable: false,
+    })
+  );
 
   _nonBootableDeviceWindow.loadURL(
     `data:text/html;charset=utf-8, ${encodeURI(loadProfileErrorHtml)}`
@@ -65,8 +146,7 @@ export const nonBootableDeviceWindow = () => {
     if (process.env.START_MINIMIZED) {
       _nonBootableDeviceWindow.minimize();
     } else {
-      _nonBootableDeviceWindow.show();
-      _nonBootableDeviceWindow.focus();
+      showAndFocus(_nonBootableDeviceWindow);
     }
   });
 
@@ -77,562 +157,100 @@ export const nonBootableDeviceWindow = () => {
   return _nonBootableDeviceWindow;
 };
 
-/**
- * Report Bugs Window
- */
-
-const reportBugsCreateWindow = () => {
-  const config = {
+export const reportBugsWindow = createWindowOpener({
+  name: 'reportBugsWindow',
+  route: 'reportBugsPage',
+  existingWindowTitle: REPORT_BUGS_PAGE_TITLE,
+  options: {
     height: 480,
     width: 600,
-    show: false,
     resizable: false,
-    title: `${APP_TITLE}`,
     minimizable: false,
     fullscreenable: false,
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
-      enableRemoteModule: true,
-    },
-    backgroundColor: getWindowBackgroundColor(),
-  };
+  },
+});
 
-  const allWindows = BrowserWindow.getAllWindows();
-  const existingWindow = loadExistingWindow(allWindows, REPORT_BUGS_PAGE_TITLE);
-
-  const bWindow = new BrowserWindow(config);
-
-  remote.enable(bWindow.webContents);
-
-  return {
-    windowObj: existingWindow ?? bWindow,
-    isExisting: !!existingWindow,
-  };
-};
-
-// todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
-//  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const reportBugsWindow = (focus = true) => {
-  try {
-    if (_reportBugsWindow) {
-      if (focus) {
-        _reportBugsWindow.focus();
-        _reportBugsWindow.show();
-      }
-
-      return _reportBugsWindow;
-    }
-
-    const { windowObj, isExisting } = reportBugsCreateWindow();
-
-    // return the existing windowObj object
-    if (isExisting) {
-      return windowObj;
-    }
-
-    _reportBugsWindow = windowObj;
-    _reportBugsWindow.loadURL(`${PATHS.loadUrlPath}#reportBugsPage`);
-    _reportBugsWindow.webContents.on('did-finish-load', () => {
-      if (focus) {
-        _reportBugsWindow.show();
-        _reportBugsWindow.focus();
-      }
-    });
-
-    _reportBugsWindow.onerror = (error) => {
-      log.error(error, `createWindows -> reportBugsWindow -> onerror`);
-    };
-
-    _reportBugsWindow.on('closed', () => {
-      _reportBugsWindow = null;
-    });
-
-    return _reportBugsWindow;
-  } catch (e) {
-    log.error(e, `createWindows -> reportBugsWindow`);
-  }
-};
-
-/**
- * Privacy Policy Window
- */
-
-const privacyPolicyCreateWindow = () => {
-  const config = {
+export const privacyPolicyWindow = createWindowOpener({
+  name: 'privacyPolicyWindow',
+  route: 'privacyPolicyPage',
+  existingWindowTitle: PRIVACY_POLICY_PAGE_TITLE,
+  options: {
     width: 800,
     height: 600,
     minWidth: 600,
     minHeight: 400,
-    show: false,
     resizable: true,
-    title: `${APP_TITLE}`,
     minimizable: true,
     fullscreenable: true,
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
-      enableRemoteModule: true,
-    },
-    backgroundColor: getWindowBackgroundColor(),
-  };
+  },
+});
 
-  const allWindows = BrowserWindow.getAllWindows();
-  const existingWindow = loadExistingWindow(
-    allWindows,
-    PRIVACY_POLICY_PAGE_TITLE
-  );
-
-  const bWindow = new BrowserWindow(config);
-
-  remote.enable(bWindow.webContents);
-
-  return {
-    windowObj: existingWindow ?? bWindow,
-    isExisting: !!existingWindow,
-  };
-};
-
-// todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
-//  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const privacyPolicyWindow = (focus = true) => {
-  try {
-    if (_privacyPolicyWindow) {
-      if (focus) {
-        _privacyPolicyWindow.focus();
-        _privacyPolicyWindow.show();
-      }
-
-      return _privacyPolicyWindow;
-    }
-
-    // show the existing _privacyPolicyWindow
-    const { windowObj, isExisting } = privacyPolicyCreateWindow();
-
-    // return the existing windowObj object
-    if (isExisting) {
-      return windowObj;
-    }
-
-    _privacyPolicyWindow = windowObj;
-    _privacyPolicyWindow.loadURL(`${PATHS.loadUrlPath}#privacyPolicyPage`);
-    _privacyPolicyWindow.webContents.on('did-finish-load', () => {
-      if (focus) {
-        _privacyPolicyWindow.show();
-        _privacyPolicyWindow.focus();
-      }
-    });
-
-    _privacyPolicyWindow.onerror = (error) => {
-      log.error(error, `createWindows -> privacyPolicyWindow -> onerror`);
-    };
-
-    _privacyPolicyWindow.on('closed', () => {
-      _privacyPolicyWindow = null;
-    });
-
-    return _privacyPolicyWindow;
-  } catch (e) {
-    log.error(e, `createWindows -> privacyPolicyWindow`);
-  }
-};
-
-/**
- * App Update Available Window
- */
-const appUpdateAvailableCreateWindow = () => {
-  return new BrowserWindow({
+const openAppUpdateAvailableWindow = createWindowOpener({
+  name: 'appUpdateAvailableWindow',
+  route: 'appUpdatePage/updateAvailable',
+  options: {
     width: 650,
     height: 552,
-    show: false,
     resizable: false,
-    title: `${APP_TITLE}`,
     minimizable: true,
     fullscreenable: false,
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
-      enableRemoteModule: true,
-    },
-    backgroundColor: getWindowBackgroundColor(),
-  });
-};
+  },
+});
 
-// todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
-//  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const appUpdateAvailableWindow = () => {
-  try {
-    if (_appUpdateAvailableWindow) {
-      _appUpdateAvailableWindow.focus();
-      _appUpdateAvailableWindow.show();
+// always brought to front: this opener takes no `focus` parameter
+export const appUpdateAvailableWindow = () => openAppUpdateAvailableWindow();
 
-      return _appUpdateAvailableWindow;
-    }
-
-    // show the existing _appUpdateAvailableWindow
-    const _appUpdateAvailableWindowTemp = appUpdateAvailableCreateWindow();
-
-    remote.enable(_appUpdateAvailableWindowTemp.webContents);
-
-    if (!_appUpdateAvailableWindowTemp) {
-      return _appUpdateAvailableWindow;
-    }
-
-    _appUpdateAvailableWindow = _appUpdateAvailableWindowTemp;
-    _appUpdateAvailableWindow.loadURL(
-      `${PATHS.loadUrlPath}#appUpdatePage/updateAvailable`
-    );
-    _appUpdateAvailableWindow.webContents.on('did-finish-load', () => {
-      _appUpdateAvailableWindow.show();
-      _appUpdateAvailableWindow.focus();
-    });
-
-    _appUpdateAvailableWindow.onerror = (error) => {
-      log.error(error, `createWindows -> appUpdateAvailableWindow -> onerror`);
-    };
-
-    _appUpdateAvailableWindow.on('closed', () => {
-      _appUpdateAvailableWindow = null;
-    });
-
-    return _appUpdateAvailableWindow;
-  } catch (e) {
-    log.error(e, `createWindows -> appUpdateAvailableWindow`);
-  }
-};
-
-/**
- * App Features Window
- */
-const appFeaturesCreateWindow = () => {
-  const config = {
+export const appFeaturesWindow = createWindowOpener({
+  name: 'appFeaturesWindow',
+  route: 'appFeaturesPage',
+  existingWindowTitle: APP_FEATURES_PAGE_TITLE,
+  options: {
     width: 800,
     height: 630,
-    show: false,
     resizable: false,
-    title: `${APP_TITLE}`,
     minimizable: true,
     fullscreenable: false,
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
-      enableRemoteModule: true,
-    },
-    backgroundColor: getWindowBackgroundColor(),
-  };
+  },
+});
 
-  const allWindows = BrowserWindow.getAllWindows();
-  const existingWindow = loadExistingWindow(
-    allWindows,
-    APP_FEATURES_PAGE_TITLE
-  );
-
-  const bWindow = new BrowserWindow(config);
-
-  remote.enable(bWindow.webContents);
-
-  return {
-    windowObj: existingWindow ?? bWindow,
-    isExisting: !!existingWindow,
-  };
-};
-
-// todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
-//  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const appFeaturesWindow = (focus = true) => {
-  try {
-    if (_appFeaturesWindow) {
-      if (focus) {
-        _appFeaturesWindow.focus();
-        _appFeaturesWindow.show();
-      }
-
-      return _appFeaturesWindow;
-    }
-
-    // show the existing _appFeaturesWindow
-    const { windowObj, isExisting } = appFeaturesCreateWindow();
-
-    // return the existing windowObj object
-    if (isExisting) {
-      return windowObj;
-    }
-
-    _appFeaturesWindow = windowObj;
-    _appFeaturesWindow.loadURL(`${PATHS.loadUrlPath}#appFeaturesPage`);
-    _appFeaturesWindow.webContents.on('did-finish-load', () => {
-      if (focus) {
-        _appFeaturesWindow.show();
-        _appFeaturesWindow.focus();
-      }
-    });
-
-    _appFeaturesWindow.onerror = (error) => {
-      log.error(error, `createWindows -> appFeaturesWindow -> onerror`);
-    };
-
-    _appFeaturesWindow.on('closed', () => {
-      _appFeaturesWindow = null;
-    });
-
-    return _appFeaturesWindow;
-  } catch (e) {
-    log.error(e, `createWindows -> appFeaturesWindow`);
-  }
-};
-
-/**
- * Keyboard Shortcuts Window
- */
-
-const keyboardShortcutsCreateWindow = () => {
-  const config = {
+export const keyboardShortcutsWindow = createWindowOpener({
+  name: 'keyboardShortcutsWindow',
+  route: 'keyboardShortcutsPage',
+  existingWindowTitle: KEYBOARD_SHORTCUTS_PAGE_TITLE,
+  options: {
     width: 800,
     height: 600,
     minWidth: 600,
     minHeight: 400,
-    show: false,
     resizable: true,
-    title: `${APP_TITLE}`,
     minimizable: true,
     fullscreenable: true,
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
-      enableRemoteModule: true,
-    },
-    backgroundColor: getWindowBackgroundColor(),
-  };
+  },
+});
 
-  const allWindows = BrowserWindow.getAllWindows();
-  const existingWindow = loadExistingWindow(
-    allWindows,
-    KEYBOARD_SHORTCUTS_PAGE_TITLE
-  );
-
-  const bWindow = new BrowserWindow(config);
-
-  remote.enable(bWindow.webContents);
-
-  return {
-    windowObj: existingWindow ?? bWindow,
-    isExisting: !!existingWindow,
-  };
+const HELP_WINDOW_OPTIONS = {
+  width: 920,
+  height: 800,
+  minWidth: 600,
+  minHeight: 400,
+  resizable: true,
+  minimizable: true,
+  fullscreenable: true,
 };
 
-// todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
-//  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const keyboardShortcutsWindow = (focus = true) => {
-  try {
-    if (_keyboardShortcutsWindow) {
-      if (focus) {
-        _keyboardShortcutsWindow.focus();
-        _keyboardShortcutsWindow.show();
-      }
+export const faqsWindow = createWindowOpener({
+  name: 'faqsWindow',
+  route: 'faqsPage',
+  existingWindowTitle: FAQS_PAGE_TITLE,
+  options: HELP_WINDOW_OPTIONS,
+});
 
-      return _keyboardShortcutsWindow;
-    }
-
-    // show the existing _keyboardShortcutsWindow
-    const { windowObj, isExisting } = keyboardShortcutsCreateWindow();
-
-    // return the existing windowObj object
-    if (isExisting) {
-      return windowObj;
-    }
-
-    _keyboardShortcutsWindow = windowObj;
-    _keyboardShortcutsWindow.loadURL(
-      `${PATHS.loadUrlPath}#keyboardShortcutsPage`
-    );
-    _keyboardShortcutsWindow.webContents.on('did-finish-load', () => {
-      if (focus) {
-        _keyboardShortcutsWindow.show();
-        _keyboardShortcutsWindow.focus();
-      }
-    });
-
-    _keyboardShortcutsWindow.onerror = (error) => {
-      log.error(error, `createWindows -> keyboardShortcutsWindow -> onerror`);
-    };
-
-    _keyboardShortcutsWindow.on('closed', () => {
-      _keyboardShortcutsWindow = null;
-    });
-
-    return _keyboardShortcutsWindow;
-  } catch (e) {
-    log.error(e, `createWindows -> keyboardShortcutsWindow`);
-  }
-};
-
-/**
- * FAQs Window
- */
-
-const helpFaqsCreateWindow = () => {
-  const config = {
-    width: 920,
-    height: 800,
-    minWidth: 600,
-    minHeight: 400,
-    show: false,
-    resizable: true,
-    title: `${APP_TITLE}`,
-    minimizable: true,
-    fullscreenable: true,
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
-      enableRemoteModule: true,
-    },
-    backgroundColor: getWindowBackgroundColor(),
-  };
-
-  const allWindows = BrowserWindow.getAllWindows();
-  const existingWindow = loadExistingWindow(allWindows, FAQS_PAGE_TITLE);
-
-  const bWindow = new BrowserWindow(config);
-
-  remote.enable(bWindow.webContents);
-
-  return {
-    windowObj: existingWindow ?? bWindow,
-    isExisting: !!existingWindow,
-  };
-};
-
-// todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
-//  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const faqsWindow = (focus = true) => {
-  try {
-    if (_faqsWindow) {
-      if (focus) {
-        _faqsWindow.focus();
-        _faqsWindow.show();
-      }
-
-      return _faqsWindow;
-    }
-
-    // show the existing _faqsWindow
-    const { windowObj, isExisting } = helpFaqsCreateWindow();
-
-    // return the existing windowObj object
-    if (isExisting) {
-      return windowObj;
-    }
-
-    _faqsWindow = windowObj;
-    _faqsWindow.loadURL(`${PATHS.loadUrlPath}#faqsPage`);
-    _faqsWindow.webContents.on('did-finish-load', () => {
-      if (focus) {
-        _faqsWindow.show();
-        _faqsWindow.focus();
-      }
-    });
-
-    _faqsWindow.onerror = (error) => {
-      log.error(error, `createWindows -> faqsWindow -> onerror`);
-    };
-
-    _faqsWindow.on('closed', () => {
-      _faqsWindow = null;
-    });
-
-    return _faqsWindow;
-  } catch (e) {
-    log.error(e, `createWindows -> faqsWindow`);
-  }
-};
-
-/**
- * Help - my Phone is not connecting windoe
- */
-
-const helpPhoneNotConnectingCreateWindow = () => {
-  const config = {
-    width: 920,
-    height: 800,
-    minWidth: 600,
-    minHeight: 400,
-    show: false,
-    resizable: true,
-    title: `${APP_TITLE}`,
-    minimizable: true,
-    fullscreenable: true,
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
-      enableRemoteModule: true,
-    },
-    backgroundColor: getWindowBackgroundColor(),
-  };
-
-  const allWindows = BrowserWindow.getAllWindows();
-  const existingWindow = loadExistingWindow(
-    allWindows,
-    HELP_PHONE_IS_NOT_CONNECTING
-  );
-
-  const bWindow = new BrowserWindow(config);
-
-  remote.enable(bWindow.webContents);
-
-  return {
-    windowObj: existingWindow ?? bWindow,
-    isExisting: !!existingWindow,
-  };
-};
-
-// todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
-//  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const helpPhoneNotConnectingWindow = (focus = true) => {
-  try {
-    if (_helpPhoneIsNotConnectingWindow) {
-      if (focus) {
-        _helpPhoneIsNotConnectingWindow.focus();
-        _helpPhoneIsNotConnectingWindow.show();
-      }
-
-      return _helpPhoneIsNotConnectingWindow;
-    }
-
-    // show the existing _helpPhoneIsNotConnectingWindow
-    const { windowObj, isExisting } = helpPhoneNotConnectingCreateWindow();
-
-    // return the existing windowObj object
-    if (isExisting) {
-      return windowObj;
-    }
-
-    _helpPhoneIsNotConnectingWindow = windowObj;
-    _helpPhoneIsNotConnectingWindow.loadURL(
-      `${PATHS.loadUrlPath}#helpPhoneNotConnectingPage`
-    );
-    _helpPhoneIsNotConnectingWindow.webContents.on('did-finish-load', () => {
-      if (focus) {
-        _helpPhoneIsNotConnectingWindow.show();
-        _helpPhoneIsNotConnectingWindow.focus();
-      }
-    });
-
-    _helpPhoneIsNotConnectingWindow.onerror = (error) => {
-      log.error(
-        error,
-        `createWindows -> helpPhoneNotConnectingWindow -> onerror`
-      );
-    };
-
-    _helpPhoneIsNotConnectingWindow.on('closed', () => {
-      _helpPhoneIsNotConnectingWindow = null;
-    });
-
-    return _helpPhoneIsNotConnectingWindow;
-  } catch (e) {
-    log.error(e, `createWindows -> helpPhoneIsNotConnectingWindow`);
-  }
-};
+export const helpPhoneNotConnectingWindow = createWindowOpener({
+  name: 'helpPhoneNotConnectingWindow',
+  route: 'helpPhoneNotConnectingPage',
+  existingWindowTitle: HELP_PHONE_IS_NOT_CONNECTING,
+  options: HELP_WINDOW_OPTIONS,
+});
 
 // Load an Existing Window
 export const loadExistingWindow = (allWindows, title) => {
@@ -641,8 +259,7 @@ export const loadExistingWindow = (allWindows, title) => {
       const item = allWindows[i];
 
       if (item.getTitle().indexOf(title) !== -1) {
-        item.focus();
-        item.show();
+        focusAndShow(item);
 
         return item;
       }
