@@ -27,23 +27,6 @@ let _appFeaturesWindow = null;
 let _keyboardShortcutsWindow = null;
 
 /**
- * Enable remote main since it has been explicitly disabled by electron.
- */
-function enableRemoteMainForRenderer({ existingWindow, windowConfig }) {
-  let windowObj = existingWindow;
-
-  if (!windowObj) {
-    windowObj = new remote.BrowserWindow(windowConfig);
-
-    const remoteMain = remote.require('@electron/remote/main');
-
-    remoteMain.enable(windowObj.webContents);
-  }
-
-  return windowObj;
-}
-
-/**
  * Non Bootable Device Window
  */
 
@@ -98,7 +81,7 @@ export const nonBootableDeviceWindow = () => {
  * Report Bugs Window
  */
 
-const reportBugsCreateWindow = (isRenderedPage) => {
+const reportBugsCreateWindow = () => {
   const config = {
     height: 480,
     width: 600,
@@ -115,24 +98,6 @@ const reportBugsCreateWindow = (isRenderedPage) => {
     backgroundColor: getWindowBackgroundColor(),
   };
 
-  // incoming call from a rendered page
-  if (isRenderedPage) {
-    const allWindows = remote.BrowserWindow.getAllWindows();
-    const existingWindow = loadExistingWindow(
-      allWindows,
-      REPORT_BUGS_PAGE_TITLE
-    );
-
-    return {
-      windowObj: enableRemoteMainForRenderer({
-        existingWindow,
-        windowConfig: config,
-      }),
-      isExisting: !!existingWindow,
-    };
-  }
-
-  // incoming call from the main process
   const allWindows = BrowserWindow.getAllWindows();
   const existingWindow = loadExistingWindow(allWindows, REPORT_BUGS_PAGE_TITLE);
 
@@ -148,13 +113,7 @@ const reportBugsCreateWindow = (isRenderedPage) => {
 
 // todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
 //  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const reportBugsWindow = (isRenderedPage = false, focus = true) => {
-  if (isRenderedPage) {
-    throw new Error(
-      `'isRenderedPage' param is deprecated. Use ipcRenderer.send(IpcEvents.OPEN_<***>_WINDOW) to open a window from a renderer`
-    );
-  }
-
+export const reportBugsWindow = (focus = true) => {
   try {
     if (_reportBugsWindow) {
       if (focus) {
@@ -165,7 +124,7 @@ export const reportBugsWindow = (isRenderedPage = false, focus = true) => {
       return _reportBugsWindow;
     }
 
-    const { windowObj, isExisting } = reportBugsCreateWindow(isRenderedPage);
+    const { windowObj, isExisting } = reportBugsCreateWindow();
 
     // return the existing windowObj object
     if (isExisting) {
@@ -199,7 +158,7 @@ export const reportBugsWindow = (isRenderedPage = false, focus = true) => {
  * Privacy Policy Window
  */
 
-const privacyPolicyCreateWindow = (isRenderedPage = false) => {
+const privacyPolicyCreateWindow = () => {
   const config = {
     width: 800,
     height: 600,
@@ -218,24 +177,6 @@ const privacyPolicyCreateWindow = (isRenderedPage = false) => {
     backgroundColor: getWindowBackgroundColor(),
   };
 
-  // incoming call from a rendered page
-  if (isRenderedPage) {
-    const allWindows = remote.BrowserWindow.getAllWindows();
-    const existingWindow = loadExistingWindow(
-      allWindows,
-      PRIVACY_POLICY_PAGE_TITLE
-    );
-
-    return {
-      windowObj: enableRemoteMainForRenderer({
-        existingWindow,
-        windowConfig: config,
-      }),
-      isExisting: !!existingWindow,
-    };
-  }
-
-  // incoming call from the main process
   const allWindows = BrowserWindow.getAllWindows();
   const existingWindow = loadExistingWindow(
     allWindows,
@@ -254,13 +195,7 @@ const privacyPolicyCreateWindow = (isRenderedPage = false) => {
 
 // todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
 //  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const privacyPolicyWindow = (isRenderedPage = false, focus = true) => {
-  if (isRenderedPage) {
-    throw new Error(
-      `'isRenderedPage' param is deprecated. Use ipcRenderer.send(IpcEvents.OPEN_<***>_WINDOW) to open a window from a renderer`
-    );
-  }
-
+export const privacyPolicyWindow = (focus = true) => {
   try {
     if (_privacyPolicyWindow) {
       if (focus) {
@@ -272,7 +207,7 @@ export const privacyPolicyWindow = (isRenderedPage = false, focus = true) => {
     }
 
     // show the existing _privacyPolicyWindow
-    const { windowObj, isExisting } = privacyPolicyCreateWindow(isRenderedPage);
+    const { windowObj, isExisting } = privacyPolicyCreateWindow();
 
     // return the existing windowObj object
     if (isExisting) {
@@ -369,7 +304,7 @@ export const appUpdateAvailableWindow = () => {
 /**
  * App Features Window
  */
-const appFeaturesCreateWindow = (isRenderedPage) => {
+const appFeaturesCreateWindow = () => {
   const config = {
     width: 800,
     height: 630,
@@ -386,24 +321,6 @@ const appFeaturesCreateWindow = (isRenderedPage) => {
     backgroundColor: getWindowBackgroundColor(),
   };
 
-  // incoming call from a rendered page
-  if (isRenderedPage) {
-    const allWindows = remote.BrowserWindow.getAllWindows();
-    const existingWindow = loadExistingWindow(
-      allWindows,
-      APP_FEATURES_PAGE_TITLE
-    );
-
-    return {
-      windowObj: enableRemoteMainForRenderer({
-        existingWindow,
-        windowConfig: config,
-      }),
-      isExisting: !!existingWindow,
-    };
-  }
-
-  // incoming call from the main process
   const allWindows = BrowserWindow.getAllWindows();
   const existingWindow = loadExistingWindow(
     allWindows,
@@ -422,13 +339,7 @@ const appFeaturesCreateWindow = (isRenderedPage) => {
 
 // todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
 //  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const appFeaturesWindow = (isRenderedPage = false, focus = true) => {
-  if (isRenderedPage) {
-    throw new Error(
-      `'isRenderedPage' param is deprecated. Use ipcRenderer.send(IpcEvents.OPEN_<***>_WINDOW) to open a window from a renderer`
-    );
-  }
-
+export const appFeaturesWindow = (focus = true) => {
   try {
     if (_appFeaturesWindow) {
       if (focus) {
@@ -440,7 +351,7 @@ export const appFeaturesWindow = (isRenderedPage = false, focus = true) => {
     }
 
     // show the existing _appFeaturesWindow
-    const { windowObj, isExisting } = appFeaturesCreateWindow(isRenderedPage);
+    const { windowObj, isExisting } = appFeaturesCreateWindow();
 
     // return the existing windowObj object
     if (isExisting) {
@@ -474,7 +385,7 @@ export const appFeaturesWindow = (isRenderedPage = false, focus = true) => {
  * Keyboard Shortcuts Window
  */
 
-const keyboardShortcutsCreateWindow = (isRenderedPage) => {
+const keyboardShortcutsCreateWindow = () => {
   const config = {
     width: 800,
     height: 600,
@@ -493,24 +404,6 @@ const keyboardShortcutsCreateWindow = (isRenderedPage) => {
     backgroundColor: getWindowBackgroundColor(),
   };
 
-  // incoming call from a rendered page
-  if (isRenderedPage) {
-    const allWindows = remote.BrowserWindow.getAllWindows();
-    const existingWindow = loadExistingWindow(
-      allWindows,
-      KEYBOARD_SHORTCUTS_PAGE_TITLE
-    );
-
-    return {
-      windowObj: enableRemoteMainForRenderer({
-        existingWindow,
-        windowConfig: config,
-      }),
-      isExisting: !!existingWindow,
-    };
-  }
-
-  // incoming call from the main process
   const allWindows = BrowserWindow.getAllWindows();
   const existingWindow = loadExistingWindow(
     allWindows,
@@ -529,16 +422,7 @@ const keyboardShortcutsCreateWindow = (isRenderedPage) => {
 
 // todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
 //  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const keyboardShortcutsWindow = (
-  isRenderedPage = false,
-  focus = true
-) => {
-  if (isRenderedPage) {
-    throw new Error(
-      `'isRenderedPage' param is deprecated. Use ipcRenderer.send(IpcEvents.OPEN_<***>_WINDOW) to open a window from a renderer`
-    );
-  }
-
+export const keyboardShortcutsWindow = (focus = true) => {
   try {
     if (_keyboardShortcutsWindow) {
       if (focus) {
@@ -550,8 +434,7 @@ export const keyboardShortcutsWindow = (
     }
 
     // show the existing _keyboardShortcutsWindow
-    const { windowObj, isExisting } =
-      keyboardShortcutsCreateWindow(isRenderedPage);
+    const { windowObj, isExisting } = keyboardShortcutsCreateWindow();
 
     // return the existing windowObj object
     if (isExisting) {
@@ -587,7 +470,7 @@ export const keyboardShortcutsWindow = (
  * FAQs Window
  */
 
-const helpFaqsCreateWindow = (isRenderedPage = false) => {
+const helpFaqsCreateWindow = () => {
   const config = {
     width: 920,
     height: 800,
@@ -606,21 +489,6 @@ const helpFaqsCreateWindow = (isRenderedPage = false) => {
     backgroundColor: getWindowBackgroundColor(),
   };
 
-  // incoming call from a rendered page
-  if (isRenderedPage) {
-    const allWindows = remote.BrowserWindow.getAllWindows();
-    const existingWindow = loadExistingWindow(allWindows, FAQS_PAGE_TITLE);
-
-    return {
-      windowObj: enableRemoteMainForRenderer({
-        existingWindow,
-        windowConfig: config,
-      }),
-      isExisting: !!existingWindow,
-    };
-  }
-
-  // incoming call from the main process
   const allWindows = BrowserWindow.getAllWindows();
   const existingWindow = loadExistingWindow(allWindows, FAQS_PAGE_TITLE);
 
@@ -636,13 +504,7 @@ const helpFaqsCreateWindow = (isRenderedPage = false) => {
 
 // todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
 //  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const faqsWindow = (isRenderedPage = false, focus = true) => {
-  if (isRenderedPage) {
-    throw new Error(
-      `'isRenderedPage' param is deprecated. Use ipcRenderer.send(IpcEvents.OPEN_<***>_WINDOW) to open a window from a renderer`
-    );
-  }
-
+export const faqsWindow = (focus = true) => {
   try {
     if (_faqsWindow) {
       if (focus) {
@@ -654,7 +516,7 @@ export const faqsWindow = (isRenderedPage = false, focus = true) => {
     }
 
     // show the existing _faqsWindow
-    const { windowObj, isExisting } = helpFaqsCreateWindow(isRenderedPage);
+    const { windowObj, isExisting } = helpFaqsCreateWindow();
 
     // return the existing windowObj object
     if (isExisting) {
@@ -688,7 +550,7 @@ export const faqsWindow = (isRenderedPage = false, focus = true) => {
  * Help - my Phone is not connecting windoe
  */
 
-const helpPhoneNotConnectingCreateWindow = (isRenderedPage = false) => {
+const helpPhoneNotConnectingCreateWindow = () => {
   const config = {
     width: 920,
     height: 800,
@@ -707,24 +569,6 @@ const helpPhoneNotConnectingCreateWindow = (isRenderedPage = false) => {
     backgroundColor: getWindowBackgroundColor(),
   };
 
-  // incoming call from a rendered page
-  if (isRenderedPage) {
-    const allWindows = remote.BrowserWindow.getAllWindows();
-    const existingWindow = loadExistingWindow(
-      allWindows,
-      HELP_PHONE_IS_NOT_CONNECTING
-    );
-
-    return {
-      windowObj: enableRemoteMainForRenderer({
-        existingWindow,
-        windowConfig: config,
-      }),
-      isExisting: !!existingWindow,
-    };
-  }
-
-  // incoming call from the main process
   const allWindows = BrowserWindow.getAllWindows();
   const existingWindow = loadExistingWindow(
     allWindows,
@@ -743,16 +587,7 @@ const helpPhoneNotConnectingCreateWindow = (isRenderedPage = false) => {
 
 // todo move all create window methods to IpcEventService and all window create methods from renderer should be event-driven (aka via IpcEventService). The main process windows could be directly invoked.
 //  This is done to avoid issues with 'electron/remote' (in the packaged builds the electron/remote enable doesn't work)
-export const helpPhoneNotConnectingWindow = (
-  isRenderedPage = false,
-  focus = true
-) => {
-  if (isRenderedPage) {
-    throw new Error(
-      `'isRenderedPage' param is deprecated. Use ipcRenderer.send(IpcEvents.OPEN_<***>_WINDOW) to open a window from a renderer`
-    );
-  }
-
+export const helpPhoneNotConnectingWindow = (focus = true) => {
   try {
     if (_helpPhoneIsNotConnectingWindow) {
       if (focus) {
@@ -764,8 +599,7 @@ export const helpPhoneNotConnectingWindow = (
     }
 
     // show the existing _helpPhoneIsNotConnectingWindow
-    const { windowObj, isExisting } =
-      helpPhoneNotConnectingCreateWindow(isRenderedPage);
+    const { windowObj, isExisting } = helpPhoneNotConnectingCreateWindow();
 
     // return the existing windowObj object
     if (isExisting) {

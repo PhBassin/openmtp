@@ -199,7 +199,7 @@ const STANDARD_WINDOWS = [
  * `focus === undefined` mirrors menu.js (no argument at all).
  */
 const open = (name, focus) =>
-  focus === undefined ? windows[name]() : windows[name](false, focus);
+  focus === undefined ? windows[name]() : windows[name](focus);
 
 describe.each(STANDARD_WINDOWS)(
   '$name',
@@ -315,13 +315,6 @@ describe.each(STANDARD_WINDOWS)(
         error,
         expect.stringContaining('createWindows -> ')
       );
-    });
-
-    it('throws when called with isRenderedPage = true', () => {
-      expect(() => windows[name](true)).toThrow(
-        /'isRenderedPage' param is deprecated/
-      );
-      expect(BrowserWindow).not.toHaveBeenCalled();
     });
   }
 );
@@ -495,5 +488,38 @@ describe('loadExistingWindow', () => {
     expect(windows.loadExistingWindow([a, b], 'Report Bugs')).toBe(a);
     expect(a.calls).toEqual(['focus', 'show']);
     expect(b.calls).toEqual([]);
+  });
+});
+
+describe('without the deprecated isRenderedPage parameter', () => {
+  it.each(STANDARD_WINDOWS)(
+    '$name takes focus as its first parameter',
+    ({ name }) => {
+      const win = windows[name](false);
+
+      win.emitWeb('did-finish-load');
+      expect(win.calls).toEqual([]);
+    }
+  );
+
+  it.each(STANDARD_WINDOWS)(
+    '$name opens the window when its first argument is true',
+    ({ name }) => {
+      const win = windows[name](true);
+
+      expect(win).toBe(createdWindows[0]);
+      win.emitWeb('did-finish-load');
+      expect(win.calls).toEqual(['show', 'focus']);
+    }
+  );
+
+  it('no longer mentions isRenderedPage nor the renderer-only remote helper', () => {
+    // eslint-disable-next-line import/no-extraneous-dependencies
+    const { readFileSync } = require('fs');
+    const source = readFileSync(require.resolve('../createWindows'), 'utf8');
+
+    expect(source).not.toMatch(/isRenderedPage/);
+    expect(source).not.toMatch(/enableRemoteMainForRenderer/);
+    expect(source).not.toMatch(/remote\.BrowserWindow/);
   });
 });
