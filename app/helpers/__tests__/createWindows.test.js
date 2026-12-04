@@ -108,6 +108,7 @@ const baseConfig = {
 const STANDARD_WINDOWS = [
   {
     name: 'reportBugsWindow',
+    catchLogName: 'reportBugsWindow',
     pageTitle: 'Report Bugs',
     hash: 'reportBugsPage',
     config: {
@@ -121,6 +122,7 @@ const STANDARD_WINDOWS = [
   },
   {
     name: 'privacyPolicyWindow',
+    catchLogName: 'privacyPolicyWindow',
     pageTitle: 'Privacy Policy',
     hash: 'privacyPolicyPage',
     config: {
@@ -136,6 +138,7 @@ const STANDARD_WINDOWS = [
   },
   {
     name: 'appFeaturesWindow',
+    catchLogName: 'appFeaturesWindow',
     pageTitle: 'New Features and Updates',
     hash: 'appFeaturesPage',
     config: {
@@ -149,6 +152,7 @@ const STANDARD_WINDOWS = [
   },
   {
     name: 'keyboardShortcutsWindow',
+    catchLogName: 'keyboardShortcutsWindow',
     pageTitle: 'Keyboard Shortcuts',
     hash: 'keyboardShortcutsPage',
     config: {
@@ -164,6 +168,7 @@ const STANDARD_WINDOWS = [
   },
   {
     name: 'faqsWindow',
+    catchLogName: 'faqsWindow',
     pageTitle: 'Help - FAQs',
     hash: 'faqsPage',
     config: {
@@ -179,6 +184,7 @@ const STANDARD_WINDOWS = [
   },
   {
     name: 'helpPhoneNotConnectingWindow',
+    catchLogName: 'helpPhoneIsNotConnectingWindow',
     pageTitle: 'Help - My Phone is not connecting',
     hash: 'helpPhoneNotConnectingPage',
     config: {
@@ -203,7 +209,7 @@ const open = (name, focus) =>
 
 describe.each(STANDARD_WINDOWS)(
   '$name',
-  ({ name, pageTitle, hash, config }) => {
+  ({ name, catchLogName, pageTitle, hash, config }) => {
     it('creates a BrowserWindow with its own options', () => {
       open(name);
 
@@ -313,7 +319,7 @@ describe.each(STANDARD_WINDOWS)(
       expect(open(name)).toBeUndefined();
       expect(log.error).toHaveBeenCalledWith(
         error,
-        expect.stringContaining('createWindows -> ')
+        `createWindows -> ${catchLogName}`
       );
     });
   }
