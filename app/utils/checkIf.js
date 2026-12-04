@@ -58,7 +58,7 @@ export function checkIf(value, condition, comparator) {
 
   if (condition === 'inArray') {
     if (!inArray(comparator, value)) {
-      throw `'assert' failed for condition=inArray`;
+      throw new Error(`'assert' failed for condition=inArray`);
     }
 
     return true;
@@ -70,12 +70,11 @@ export function checkIf(value, condition, comparator) {
     }
 
     if (!inArray(Object.values(comparator), value)) {
-      throw `'assert' failed for condition=inObjectValues`;
+      throw new Error(`'assert' failed for condition=inObjectValues`);
     }
 
     return true;
   }
 
-  // eslint-disable-next-line no-throw-literal
-  throw `invalid 'condition' provided in 'checkIf'`;
+  throw new Error(`invalid 'condition' provided in 'checkIf'`);
 }
