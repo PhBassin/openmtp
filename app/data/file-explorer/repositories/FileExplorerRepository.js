@@ -46,6 +46,8 @@ export class FileExplorerRepository {
       beforeMtp();
     }
 
+    // The key's presence, not its value, decides: callers that must read the
+    // mode before routing pass it even when it is undefined, so it is not read twice.
     const selectedMtpMode =
       'mtpMode' in options ? options.mtpMode : getMtpModeSetting();
 
@@ -59,7 +61,13 @@ export class FileExplorerRepository {
       return legacyHandler(this.legacyMtpDataSource);
     }
 
-    return (handlers.kalam || handlers.mtp)(this.kalamMtpDataSource);
+    const kalamHandler = handlers.kalam || handlers.mtp;
+
+    if (!kalamHandler) {
+      throw `${methodName} for MTP_MODE.kalam is unimplemented`;
+    }
+
+    return kalamHandler(this.kalamMtpDataSource);
   }
 
   /**

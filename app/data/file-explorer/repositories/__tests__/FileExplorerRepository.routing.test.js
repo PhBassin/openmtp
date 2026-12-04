@@ -95,6 +95,9 @@ describe('FileExplorerRepository._route', () => {
       'listStorages for deviceType=DEVICE_TYPE.local is unimplemented',
     ],
     ['mtp', 'legacy', 'listStorages for MTP_MODE.legacy is unimplemented'],
+    ['mtp', 'kalam', 'listStorages for MTP_MODE.kalam is unimplemented'],
+    // an unknown mode falls back to kalam, and so does its error
+    ['mtp', 'unknown-mode', 'listStorages for MTP_MODE.kalam is unimplemented'],
   ])(
     'throws a string (not an Error) for a missing %s/%s handler',
     (deviceType, mode, message) => {
