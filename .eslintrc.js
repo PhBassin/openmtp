@@ -62,7 +62,7 @@ module.exports = {
     'no-promise-executor-return': 'off',
     'no-shadow': 'off',
     'no-underscore-dangle': 'off',
-    'no-throw-literal': 'off',
+    'no-throw-literal': 'error',
     'no-unused-vars': [
       'error',
       {
