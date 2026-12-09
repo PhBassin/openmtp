@@ -288,9 +288,7 @@ describe.each(STANDARD_WINDOWS)(
       expect(existing.calls).toEqual(['focus', 'show']);
       expect(other.calls).toEqual([]);
       expect(existing.loadURL).not.toHaveBeenCalled();
-      // current behaviour: a hidden BrowserWindow is still constructed
-      expect(BrowserWindow).toHaveBeenCalledTimes(1);
-      expect(createdWindows[0].loadURL).not.toHaveBeenCalled();
+      expect(BrowserWindow).not.toHaveBeenCalled();
 
       // the matching window is not tracked: the next call looks it up again
       open(name, false);
@@ -643,7 +641,18 @@ describe('shared window helpers', () => {
 
       expect(result).toBe(existing);
       expect(existing.calls).toEqual(['focus', 'show']);
-      expect(createdWindows[0].loadURL).not.toHaveBeenCalled();
+      expect(existing.loadURL).not.toHaveBeenCalled();
+    });
+
+    it('does not create a window when one matches existingWindowTitle', () => {
+      BrowserWindow.getAllWindows.mockReturnValue([
+        makeFakeWindow({}, 'My Page'),
+      ]);
+
+      makeOpener({ existingWindowTitle: 'My Page' })();
+
+      expect(BrowserWindow).not.toHaveBeenCalled();
+      expect(remote.enable).not.toHaveBeenCalled();
     });
 
     it('labels its logs with the window name', () => {

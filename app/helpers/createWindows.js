@@ -82,20 +82,15 @@ export const createWindowOpener = ({
         return windowObj;
       }
 
-      const config = buildWindowConfig(options);
       const existingWindow = existingWindowTitle
         ? loadExistingWindow(BrowserWindow.getAllWindows(), existingWindowTitle)
         : null;
-
-      // Behaviour kept from the original code: the new window is created
-      // even when an existing one is returned instead.
-      const newWindow = createRemoteEnabledWindow(config);
 
       if (existingWindow) {
         return existingWindow;
       }
 
-      windowObj = newWindow;
+      windowObj = createRemoteEnabledWindow(buildWindowConfig(options));
       windowObj.loadURL(`${PATHS.loadUrlPath}#${route}`);
       windowObj.webContents.on('did-finish-load', () => {
         if (focus) {
