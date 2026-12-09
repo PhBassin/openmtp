@@ -41,11 +41,11 @@ describe('IpcEventService window handlers', () => {
     expect(opener).toHaveBeenCalledWith();
   });
 
-  it('REPORT_BUGS_DISPOSE_MTP_REPLY forwards the reply to the report bugs window without focusing it', () => {
+  it('REPORT_BUGS_DISPOSE_MTP_REPLY forwards the reply to the report bugs window contents without focusing it', () => {
     const send = jest.fn();
     const args = { error: null };
 
-    reportBugsWindow.mockReturnValue({ send });
+    reportBugsWindow.mockReturnValue({ webContents: { send } });
     handlers[IpcEvents.REPORT_BUGS_DISPOSE_MTP_REPLY]({}, args);
 
     expect(reportBugsWindow).toHaveBeenCalledTimes(1);

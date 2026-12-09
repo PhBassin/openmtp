@@ -29,7 +29,7 @@ export default class IpcEventService {
     });
 
     ipcMain.on(IpcEvents.REPORT_BUGS_DISPOSE_MTP_REPLY, (_, args) => {
-      reportBugsWindow(false)?.send(
+      reportBugsWindow(false)?.webContents.send(
         IpcEvents.REPORT_BUGS_DISPOSE_MTP_REPLY_FROM_MAIN,
         args
       );
