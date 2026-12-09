@@ -21,7 +21,7 @@ export class FileExplorerRepository {
    * - MTP device, any other mode (kalam is the default):
    *   `(handlers.kalam || handlers.mtp)(kalamMtpDataSource)`
    *
-   * A missing handler throws the "unimplemented" string for `methodName`.
+   * A missing handler throws an "unimplemented" Error for `methodName`.
    *
    * @param {string} methodName - used in the "unimplemented" messages
    * @param {object} options
@@ -36,7 +36,9 @@ export class FileExplorerRepository {
 
     if (deviceType !== DEVICE_TYPE.mtp) {
       if (!handlers.local) {
-        throw `${methodName} for deviceType=DEVICE_TYPE.local is unimplemented`;
+        throw new Error(
+          `${methodName} for deviceType=DEVICE_TYPE.local is unimplemented`
+        );
       }
 
       return handlers.local(this.localDataSource);
@@ -55,7 +57,7 @@ export class FileExplorerRepository {
       const legacyHandler = handlers.legacy || handlers.mtp;
 
       if (!legacyHandler) {
-        throw `${methodName} for MTP_MODE.legacy is unimplemented`;
+        throw new Error(`${methodName} for MTP_MODE.legacy is unimplemented`);
       }
 
       return legacyHandler(this.legacyMtpDataSource);
@@ -64,7 +66,7 @@ export class FileExplorerRepository {
     const kalamHandler = handlers.kalam || handlers.mtp;
 
     if (!kalamHandler) {
-      throw `${methodName} for MTP_MODE.kalam is unimplemented`;
+      throw new Error(`${methodName} for MTP_MODE.kalam is unimplemented`);
     }
 
     return kalamHandler(this.kalamMtpDataSource);

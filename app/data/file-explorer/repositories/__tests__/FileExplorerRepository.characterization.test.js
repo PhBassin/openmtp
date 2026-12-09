@@ -456,6 +456,9 @@ describe('FileExplorerRepository (characterization)', () => {
           expect(outcome.value).toBe(
             returnedValueOf(repository, expected.outcome.from)
           );
+        } else if (['reject', 'throw'].includes(expected.outcome.settled)) {
+          expect(outcome.value).toBeInstanceOf(Error);
+          expect(outcome.value.message).toBe(expected.outcome.value);
         } else {
           expect(outcome.value).toBe(expected.outcome.value);
           expect(typeof outcome.value).toBe(typeof expected.outcome.value);
@@ -494,21 +497,21 @@ describe('FileExplorerRepository (characterization)', () => {
 
   it('propagates a failing checkIf before reading the MTP mode (listFiles)', async () => {
     checkIf.mockImplementation(() => {
-      throw 'assert failed';
+      throw new Error('assert failed');
     });
 
     await expect(
       repository.listFiles({ deviceType: 'mtp', filePath, storageId: 'x' })
-    ).rejects.toBe('assert failed');
+    ).rejects.toThrow('assert failed');
     expect(getMtpModeSetting).not.toHaveBeenCalled();
   });
 
   it('propagates a failing checkIf after reading the MTP mode (initialize)', async () => {
     checkIf.mockImplementation(() => {
-      throw 'assert failed';
+      throw new Error('assert failed');
     });
 
-    await expect(repository.initialize({ deviceType: 1 })).rejects.toBe(
+    await expect(repository.initialize({ deviceType: 1 })).rejects.toThrow(
       'assert failed'
     );
     expect(getMtpModeSetting).toHaveBeenCalledTimes(1);
@@ -516,7 +519,7 @@ describe('FileExplorerRepository (characterization)', () => {
 
   it('throws synchronously from transferFiles when checkIf fails', () => {
     checkIf.mockImplementation(() => {
-      throw 'assert failed';
+      throw new Error('assert failed');
     });
 
     expect(() =>

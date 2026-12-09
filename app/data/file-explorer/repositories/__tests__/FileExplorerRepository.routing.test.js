@@ -99,7 +99,7 @@ describe('FileExplorerRepository._route', () => {
     // an unknown mode falls back to kalam, and so does its error
     ['mtp', 'unknown-mode', 'listStorages for MTP_MODE.kalam is unimplemented'],
   ])(
-    'throws a string (not an Error) for a missing %s/%s handler',
+    'throws an Error for a missing %s/%s handler',
     (deviceType, mode, message) => {
       getMtpModeSetting.mockReturnValue(mode);
       let thrown;
@@ -110,7 +110,8 @@ describe('FileExplorerRepository._route', () => {
         thrown = error;
       }
 
-      expect(thrown).toBe(message);
+      expect(thrown).toBeInstanceOf(Error);
+      expect(thrown.message).toBe(message);
     }
   );
 
