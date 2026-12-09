@@ -59,7 +59,7 @@ const focusAndShow = (windowObj) => {
  *
  * - An already opened window is reused (and brought to front when `focus` is true).
  * - When `existingWindowTitle` is given, an untracked window whose title contains it is
- *   brought to front and returned instead.
+ *   returned instead (and brought to front when `focus` is true).
  * - Errors are logged (labelled with `catchLogName`, which defaults to `name`) and
  *   `undefined` is returned.
  */
@@ -83,7 +83,11 @@ export const createWindowOpener = ({
       }
 
       const existingWindow = existingWindowTitle
-        ? loadExistingWindow(BrowserWindow.getAllWindows(), existingWindowTitle)
+        ? loadExistingWindow(
+            BrowserWindow.getAllWindows(),
+            existingWindowTitle,
+            focus
+          )
         : null;
 
       if (existingWindow) {
@@ -251,14 +255,16 @@ export const helpPhoneNotConnectingWindow = createWindowOpener({
   options: HELP_WINDOW_OPTIONS,
 });
 
-// Load an Existing Window
-export const loadExistingWindow = (allWindows, title) => {
+// Returns the first window whose title contains `title`, brought to front when `focus` is true
+export const loadExistingWindow = (allWindows, title, focus = true) => {
   if (!undefinedOrNull(allWindows)) {
     for (let i = 0; i < allWindows.length; i += 1) {
       const item = allWindows[i];
 
       if (item.getTitle().indexOf(title) !== -1) {
-        focusAndShow(item);
+        if (focus) {
+          focusAndShow(item);
+        }
 
         return item;
       }

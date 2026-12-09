@@ -282,7 +282,7 @@ describe.each(STANDARD_WINDOWS)(
 
       BrowserWindow.getAllWindows.mockReturnValue([other, existing]);
 
-      const result = open(name, false);
+      const result = open(name);
 
       expect(result).toBe(existing);
       expect(existing.calls).toEqual(['focus', 'show']);
@@ -293,6 +293,15 @@ describe.each(STANDARD_WINDOWS)(
       // the matching window is not tracked: the next call looks it up again
       open(name, false);
       expect(BrowserWindow.getAllWindows).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns an untracked window whose title matches without bringing it to front when focus is false', () => {
+      const existing = makeFakeWindow({}, pageTitle);
+
+      BrowserWindow.getAllWindows.mockReturnValue([existing]);
+
+      expect(open(name, false)).toBe(existing);
+      expect(existing.calls).toEqual([]);
     });
 
     it('logs window errors through onerror', () => {
@@ -493,6 +502,13 @@ describe('loadExistingWindow', () => {
     expect(a.calls).toEqual(['focus', 'show']);
     expect(b.calls).toEqual([]);
   });
+
+  it('returns the matching window without focusing nor showing it when focus is false', () => {
+    const win = makeFakeWindow({}, 'Report Bugs');
+
+    expect(windows.loadExistingWindow([win], 'Report Bugs', false)).toBe(win);
+    expect(win.calls).toEqual([]);
+  });
 });
 
 describe('without the deprecated isRenderedPage parameter', () => {
@@ -637,7 +653,7 @@ describe('shared window helpers', () => {
 
       BrowserWindow.getAllWindows.mockReturnValue([existing]);
 
-      const result = makeOpener({ existingWindowTitle: 'My Page' })(false);
+      const result = makeOpener({ existingWindowTitle: 'My Page' })();
 
       expect(result).toBe(existing);
       expect(existing.calls).toEqual(['focus', 'show']);
