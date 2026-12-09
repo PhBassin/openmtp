@@ -166,6 +166,13 @@ export default class AppUpdate {
 
         const _appUpdateAvailableWindow = appUpdateAvailableWindow();
 
+        // The window opener logs its own errors and returns undefined on failure.
+        if (!_appUpdateAvailableWindow) {
+          this.closeActiveUpdates();
+
+          return;
+        }
+
         _appUpdateAvailableWindow.on('close', () => {
           if (this.updateStatus !== UPDATER_STATUS.updateInProgress) {
             this.closeActiveUpdates();
