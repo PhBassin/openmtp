@@ -624,6 +624,15 @@ describe('shared window helpers', () => {
       expect(BrowserWindow).toHaveBeenCalledTimes(1);
     });
 
+    it('does not throw when the window is closed before it finishes loading', () => {
+      const win = makeOpener()();
+
+      win.emit('closed');
+
+      expect(() => win.emitWeb('did-finish-load')).not.toThrow();
+      expect(win.calls).toEqual([]);
+    });
+
     it('forgets the window once it is closed', () => {
       const openWindow = makeOpener();
       const first = openWindow();

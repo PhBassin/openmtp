@@ -97,7 +97,8 @@ export const createWindowOpener = ({
       windowObj = createRemoteEnabledWindow(buildWindowConfig(options));
       windowObj.loadURL(`${PATHS.loadUrlPath}#${route}`);
       windowObj.webContents.on('did-finish-load', () => {
-        if (focus) {
+        // windowObj is reset to null once the window is closed
+        if (focus && windowObj) {
           showAndFocus(windowObj);
         }
       });
