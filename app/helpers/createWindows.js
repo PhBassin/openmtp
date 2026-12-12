@@ -172,6 +172,14 @@ export const reportBugsWindow = createWindowOpener({
   },
 });
 
+// Returns the report bugs window when it is open, without creating, focusing nor showing it
+export const findReportBugsWindow = () =>
+  loadExistingWindow(
+    BrowserWindow.getAllWindows(),
+    REPORT_BUGS_PAGE_TITLE,
+    false
+  );
+
 export const privacyPolicyWindow = createWindowOpener({
   name: 'privacyPolicyWindow',
   route: 'privacyPolicyPage',

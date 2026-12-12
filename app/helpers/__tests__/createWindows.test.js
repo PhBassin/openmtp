@@ -511,6 +511,29 @@ describe('loadExistingWindow', () => {
   });
 });
 
+describe('findReportBugsWindow', () => {
+  it('returns the open report bugs window without bringing it to front', () => {
+    const win = makeFakeWindow({}, 'Report Bugs - OpenMTP-test');
+
+    BrowserWindow.getAllWindows.mockReturnValue([
+      makeFakeWindow({}, APP_TITLE),
+      win,
+    ]);
+
+    expect(windows.findReportBugsWindow()).toBe(win);
+    expect(win.calls).toEqual([]);
+  });
+
+  it('returns null without creating a window when it is not open', () => {
+    BrowserWindow.getAllWindows.mockReturnValue([
+      makeFakeWindow({}, APP_TITLE),
+    ]);
+
+    expect(windows.findReportBugsWindow()).toBeNull();
+    expect(BrowserWindow).not.toHaveBeenCalled();
+  });
+});
+
 describe('without the deprecated isRenderedPage parameter', () => {
   it.each(STANDARD_WINDOWS)(
     '$name takes focus as its first parameter',

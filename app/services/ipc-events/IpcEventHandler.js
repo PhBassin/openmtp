@@ -2,9 +2,9 @@ import { ipcMain } from 'electron';
 import { IpcEvents } from './IpcEventType';
 import {
   faqsWindow,
+  findReportBugsWindow,
   helpPhoneNotConnectingWindow,
   privacyPolicyWindow,
-  reportBugsWindow,
 } from '../../helpers/createWindows';
 
 export default class IpcEventService {
@@ -29,7 +29,8 @@ export default class IpcEventService {
     });
 
     ipcMain.on(IpcEvents.REPORT_BUGS_DISPOSE_MTP_REPLY, (_, args) => {
-      reportBugsWindow(false)?.webContents.send(
+      // the reply is dropped when the user has closed the window in the meantime
+      findReportBugsWindow()?.webContents.send(
         IpcEvents.REPORT_BUGS_DISPOSE_MTP_REPLY_FROM_MAIN,
         args
       );
