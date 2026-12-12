@@ -35,6 +35,16 @@ describe('checkIf', () => {
     });
   });
 
+  describe('undefinedOrNull', () => {
+    it.each([[null], [undefined]])('accepts %s', (value) => {
+      expect(() => checkIf(value, 'undefinedOrNull')).not.toThrow();
+    });
+
+    it.each([[0], [''], [false], [{}]])('rejects %p', (value) => {
+      expect(() => checkIf(value, 'undefinedOrNull')).toThrow(TypeError);
+    });
+  });
+
   it('throws an Error when the condition is unknown', () => {
     expectToThrowError(
       () => checkIf('a', 'unknownCondition'),
