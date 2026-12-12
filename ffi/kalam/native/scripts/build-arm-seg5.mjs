@@ -150,7 +150,7 @@ await cd(PKG_ROOT_DIR);
 const currentDir = await getCmd(`pwd`);
 
 if (currentDir !== PKG_ROOT_DIR) {
-  throw `The current working directory should be ${PKG_ROOT_DIR}`;
+  throw new Error(`The current working directory should be ${PKG_ROOT_DIR}`);
 }
 
 console.info(`creating the temp directory in ${TEMP_ROOT_DIR}...\n`);
