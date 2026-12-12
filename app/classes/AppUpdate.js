@@ -150,16 +150,21 @@ export default class AppUpdate {
       });
 
       this.autoUpdater.on('update-available', (info) => {
+        const isBackgroundDownload =
+          this.autoUpdater.autoDownload && this.autoUpdateCheck;
+
+        // A background download has no progress window of its own: an open one only shows the update check.
         if (
           progressbarWindow !== null &&
-          this.updateStatus !== UPDATER_STATUS.updateInProgress
+          (isBackgroundDownload ||
+            this.updateStatus !== UPDATER_STATUS.updateInProgress)
         ) {
           progressbarWindow.close();
         }
 
         // When auto background update download and auto update check are active prevent other ways (manual) of download handling.
-        if (this.autoUpdater.autoDownload && this.autoUpdateCheck) {
-          this.closeActiveUpdates(-1);
+        if (isBackgroundDownload) {
+          this.closeActiveUpdates(UPDATER_STATUS.updateInProgress);
 
           return;
         }
@@ -168,7 +173,9 @@ export default class AppUpdate {
 
         // The window opener logs its own errors and returns undefined on failure.
         if (!_appUpdateAvailableWindow) {
-          this.closeActiveUpdates();
+          if (this.updateStatus !== UPDATER_STATUS.updateInProgress) {
+            this.closeActiveUpdates();
+          }
 
           return;
         }
@@ -186,6 +193,9 @@ export default class AppUpdate {
           );
         });
 
+        // Drop the listener left by a window that was closed without a reply.
+        // It is not removed on 'close', which may be received before the reply.
+        ipcMain.removeAllListeners('appUpdatesUpdateAvailableReply');
         ipcMain.once('appUpdatesUpdateAvailableReply', (event, { ...args }) => {
           const { confirm } = args;
 
@@ -201,7 +211,7 @@ export default class AppUpdate {
             progressbarWindow.close();
           }
 
-          this.closeActiveUpdates(-1);
+          this.closeActiveUpdates(UPDATER_STATUS.updateInProgress);
           this.initDownloadUpdatesProgress();
 
           // this is to prevent race condition
@@ -294,6 +304,9 @@ export default class AppUpdate {
         !this.updateForceCheckFlag &&
         this.updateStatus !== UPDATER_STATUS.checkInProgress
       ) {
+        // set here so that the listeners are registered only once, whichever path is taken below
+        this.updateForceCheckFlag = true;
+
         this.autoUpdater.on('checking-for-update', () => {
           this.setCheckUpdatesProgress();
         });
@@ -346,7 +359,6 @@ export default class AppUpdate {
       }
 
       this.autoUpdater.checkForUpdates();
-      this.updateForceCheckFlag = true;
       this.disableAutoUpdateCheck = true;
       this.updateStatus = UPDATER_STATUS.checkInProgress;
     } catch (e) {
