@@ -13,27 +13,80 @@ export class FileExplorerRepository {
   }
 
   /**
+   * description - Single place where the data source is chosen from the device
+   * type and the MTP mode setting, then the matching handler is called with it.
+   *
+   * - non-MTP device: `handlers.local(localDataSource)`
+   * - MTP device, legacy mode: `(handlers.legacy || handlers.mtp)(legacyMtpDataSource)`
+   * - MTP device, any other mode (kalam is the default):
+   *   `(handlers.kalam || handlers.mtp)(kalamMtpDataSource)`
+   *
+   * A missing handler throws an "unimplemented" Error for `methodName`.
+   *
+   * @param {string} methodName - used in the "unimplemented" messages
+   * @param {object} options
+   * @param {string} options.deviceType
+   * @param {string} [options.mtpMode] - MTP mode already read by the caller. When the key is absent, the setting is read here, for MTP devices only.
+   * @param {function} [options.beforeMtp] - runs for MTP devices only, before the MTP mode is read
+   * @param {{local?: function, mtp?: function, legacy?: function, kalam?: function}} handlers
+   * @return {*} the value returned by the selected handler
+   */
+  _route(methodName, options, handlers) {
+    const { deviceType, beforeMtp } = options;
+
+    if (deviceType !== DEVICE_TYPE.mtp) {
+      if (!handlers.local) {
+        throw new Error(
+          `${methodName} for deviceType=DEVICE_TYPE.local is unimplemented`
+        );
+      }
+
+      return handlers.local(this.localDataSource);
+    }
+
+    if (beforeMtp) {
+      beforeMtp();
+    }
+
+    // The key's presence, not its value, decides: callers that must read the
+    // mode before routing pass it even when it is undefined, so it is not read twice.
+    const selectedMtpMode =
+      'mtpMode' in options ? options.mtpMode : getMtpModeSetting();
+
+    if (selectedMtpMode === MTP_MODE.legacy) {
+      const legacyHandler = handlers.legacy || handlers.mtp;
+
+      if (!legacyHandler) {
+        throw new Error(`${methodName} for MTP_MODE.legacy is unimplemented`);
+      }
+
+      return legacyHandler(this.legacyMtpDataSource);
+    }
+
+    const kalamHandler = handlers.kalam || handlers.mtp;
+
+    if (!kalamHandler) {
+      throw new Error(`${methodName} for MTP_MODE.kalam is unimplemented`);
+    }
+
+    return kalamHandler(this.kalamMtpDataSource);
+  }
+
+  /**
    * description - Initialize
    *
    * @return {Promise<{data: object, error: string|null, stderr: string|null}>}
    */
   async initialize({ deviceType }) {
-    const selectedMtpMode = getMtpModeSetting();
+    const mtpMode = getMtpModeSetting();
 
     checkIf(deviceType, 'string');
 
-    if (deviceType === DEVICE_TYPE.mtp) {
-      switch (selectedMtpMode) {
-        case MTP_MODE.legacy:
-          throw `initialize for MTP_MODE.legacy is unimplemented`;
-
-        case MTP_MODE.kalam:
-        default:
-          return this.kalamMtpDataSource.initialize();
-      }
-    }
-
-    throw `initialize for deviceType=DEVICE_TYPE.local is unimplemented`;
+    return this._route(
+      'initialize',
+      { deviceType, mtpMode },
+      { kalam: (dataSource) => dataSource.initialize() }
+    );
   }
 
   /**
@@ -44,20 +97,16 @@ export class FileExplorerRepository {
   async dispose({ deviceType }) {
     checkIf(deviceType, 'string');
 
-    const selectedMtpMode = getMtpModeSetting();
+    const mtpMode = getMtpModeSetting();
 
-    if (deviceType === DEVICE_TYPE.mtp) {
-      switch (selectedMtpMode) {
-        case MTP_MODE.legacy:
-          return;
-
-        case MTP_MODE.kalam:
-        default:
-          return this.kalamMtpDataSource.dispose();
+    return this._route(
+      'dispose',
+      { deviceType, mtpMode },
+      {
+        legacy: () => undefined,
+        kalam: (dataSource) => dataSource.dispose(),
       }
-    }
-
-    throw `dispose for deviceType=DEVICE_TYPE.local is unimplemented`;
+    );
   }
 
   /**
@@ -66,20 +115,13 @@ export class FileExplorerRepository {
    * @return {Promise<{data: object|boolean, error: string|null, stderr: string|null}>}
    */
   async listStorages({ deviceType }) {
-    const selectedMtpMode = getMtpModeSetting();
+    const mtpMode = getMtpModeSetting();
 
-    if (deviceType === DEVICE_TYPE.mtp) {
-      switch (selectedMtpMode) {
-        case MTP_MODE.legacy:
-          return this.legacyMtpDataSource.listStorages();
-
-        case MTP_MODE.kalam:
-        default:
-          return this.kalamMtpDataSource.listStorages();
-      }
-    }
-
-    throw `listStorages for deviceType=DEVICE_TYPE.local is unimplemented`;
+    return this._route(
+      'listStorages',
+      { deviceType, mtpMode },
+      { mtp: (dataSource) => dataSource.listStorages() }
+    );
   }
 
   /**
@@ -92,33 +134,15 @@ export class FileExplorerRepository {
    * @return {Promise<{data: array|null, error: string|null, stderr: string|null}>}
    */
   async listFiles({ deviceType, filePath, ignoreHidden, storageId }) {
-    if (deviceType === DEVICE_TYPE.mtp) {
-      checkIf(storageId, 'number');
-
-      const selectedMtpMode = getMtpModeSetting();
-
-      switch (selectedMtpMode) {
-        case MTP_MODE.legacy:
-          return this.legacyMtpDataSource.listFiles({
-            filePath,
-            ignoreHidden,
-            storageId,
-          });
-
-        case MTP_MODE.kalam:
-        default:
-          return this.kalamMtpDataSource.listFiles({
-            filePath,
-            ignoreHidden,
-            storageId,
-          });
+    return this._route(
+      'listFiles',
+      { deviceType, beforeMtp: () => checkIf(storageId, 'number') },
+      {
+        mtp: (dataSource) =>
+          dataSource.listFiles({ filePath, ignoreHidden, storageId }),
+        local: (dataSource) => dataSource.listFiles({ filePath, ignoreHidden }),
       }
-    }
-
-    return this.localDataSource.listFiles({
-      filePath,
-      ignoreHidden,
-    });
+    );
   }
 
   /**
@@ -131,33 +155,15 @@ export class FileExplorerRepository {
    * @return {Promise<{data: null|boolean, error: string|null, stderr: string|null}>}
    */
   async renameFile({ deviceType, filePath, newFilename, storageId }) {
-    if (deviceType === DEVICE_TYPE.mtp) {
-      checkIf(storageId, 'number');
-
-      const selectedMtpMode = getMtpModeSetting();
-
-      switch (selectedMtpMode) {
-        case MTP_MODE.legacy:
-          return this.legacyMtpDataSource.renameFile({
-            filePath,
-            newFilename,
-            storageId,
-          });
-
-        case MTP_MODE.kalam:
-        default:
-          return this.kalamMtpDataSource.renameFile({
-            filePath,
-            newFilename,
-            storageId,
-          });
+    return this._route(
+      'renameFile',
+      { deviceType, beforeMtp: () => checkIf(storageId, 'number') },
+      {
+        mtp: (dataSource) =>
+          dataSource.renameFile({ filePath, newFilename, storageId }),
+        local: (dataSource) => dataSource.renameFile({ filePath, newFilename }),
       }
-    }
-
-    return this.localDataSource.renameFile({
-      filePath,
-      newFilename,
-    });
+    );
   }
 
   /**
@@ -169,30 +175,14 @@ export class FileExplorerRepository {
    * @return {Promise<{data: null|boolean, error: string|null, stderr: string|null}>}
    */
   async deleteFiles({ deviceType, fileList, storageId }) {
-    if (deviceType === DEVICE_TYPE.mtp) {
-      checkIf(storageId, 'number');
-
-      const selectedMtpMode = getMtpModeSetting();
-
-      switch (selectedMtpMode) {
-        case MTP_MODE.legacy:
-          return this.legacyMtpDataSource.deleteFiles({
-            fileList,
-            storageId,
-          });
-
-        case MTP_MODE.kalam:
-        default:
-          return this.kalamMtpDataSource.deleteFiles({
-            fileList,
-            storageId,
-          });
+    return this._route(
+      'deleteFiles',
+      { deviceType, beforeMtp: () => checkIf(storageId, 'number') },
+      {
+        mtp: (dataSource) => dataSource.deleteFiles({ fileList, storageId }),
+        local: (dataSource) => dataSource.deleteFiles({ fileList }),
       }
-    }
-
-    return this.localDataSource.deleteFiles({
-      fileList,
-    });
+    );
   }
 
   /**
@@ -204,30 +194,14 @@ export class FileExplorerRepository {
    * @return {Promise<{data: null|boolean, error: string|null, stderr: string|null}>}
    */
   async makeDirectory({ deviceType, filePath, storageId }) {
-    if (deviceType === DEVICE_TYPE.mtp) {
-      checkIf(storageId, 'number');
-
-      const selectedMtpMode = getMtpModeSetting();
-
-      switch (selectedMtpMode) {
-        case MTP_MODE.legacy:
-          return this.legacyMtpDataSource.makeDirectory({
-            filePath,
-            storageId,
-          });
-
-        case MTP_MODE.kalam:
-        default:
-          return this.kalamMtpDataSource.makeDirectory({
-            filePath,
-            storageId,
-          });
+    return this._route(
+      'makeDirectory',
+      { deviceType, beforeMtp: () => checkIf(storageId, 'number') },
+      {
+        mtp: (dataSource) => dataSource.makeDirectory({ filePath, storageId }),
+        local: (dataSource) => dataSource.makeDirectory({ filePath }),
       }
-    }
-
-    return this.localDataSource.makeDirectory({
-      filePath,
-    });
+    );
   }
 
   /**
@@ -239,30 +213,14 @@ export class FileExplorerRepository {
    * @return {Promise<boolean>}
    */
   async filesExist({ deviceType, fileList, storageId }) {
-    if (deviceType === DEVICE_TYPE.mtp) {
-      checkIf(storageId, 'number');
-
-      const selectedMtpMode = getMtpModeSetting();
-
-      switch (selectedMtpMode) {
-        case MTP_MODE.legacy:
-          return this.legacyMtpDataSource.filesExist({
-            fileList,
-            storageId,
-          });
-
-        case MTP_MODE.kalam:
-        default:
-          return this.kalamMtpDataSource.filesExist({
-            fileList,
-            storageId,
-          });
+    return this._route(
+      'filesExist',
+      { deviceType, beforeMtp: () => checkIf(storageId, 'number') },
+      {
+        mtp: (dataSource) => dataSource.filesExist({ fileList, storageId }),
+        local: (dataSource) => dataSource.filesExist({ fileList }),
       }
-    }
-
-    return this.localDataSource.filesExist({
-      fileList,
-    });
+    );
   }
 
   /**
@@ -291,43 +249,33 @@ export class FileExplorerRepository {
     onProgress,
     onCompleted,
   }) {
-    if (deviceType === DEVICE_TYPE.mtp) {
-      checkIf(storageId, 'number');
-      checkIf(onPreprocess, 'function');
+    const transferArgs = {
+      destination,
+      fileList,
+      direction,
+      storageId,
+      onError,
+      onProgress,
+      onCompleted,
+      onPreprocess,
+    };
 
-      const selectedMtpMode = getMtpModeSetting();
-
-      switch (selectedMtpMode) {
-        case MTP_MODE.legacy:
-          return this.legacyMtpDataSource.transferFiles({
-            destination,
-            fileList,
-            direction,
-            storageId,
-            onError,
-            onProgress,
-            onCompleted,
-            onPreprocess,
-          });
-
-        case MTP_MODE.kalam:
-        default:
-          return this.kalamMtpDataSource.transferFiles({
-            deviceType,
-            destination,
-            fileList,
-            direction,
-            storageId,
-            onError,
-            onProgress,
-            onCompleted,
-            onPreprocess,
-          });
+    // Not async: errors are thrown synchronously, as before.
+    return this._route(
+      'transferFiles',
+      {
+        deviceType,
+        beforeMtp: () => {
+          checkIf(storageId, 'number');
+          checkIf(onPreprocess, 'function');
+        },
+      },
+      {
+        legacy: (dataSource) => dataSource.transferFiles(transferArgs),
+        kalam: (dataSource) =>
+          dataSource.transferFiles({ deviceType, ...transferArgs }),
       }
-    }
-
-    // eslint-disable-next-line no-throw-literal
-    throw `transferFiles for deviceType=DEVICE_TYPE.local is unimplemented`;
+    );
   }
 
   /**
@@ -337,20 +285,12 @@ export class FileExplorerRepository {
    * @return {Promise<{data: string|null, error: string|null, stderr: string|null}>}
    */
   async fetchDebugReport({ deviceType }) {
-    const selectedMtpMode = getMtpModeSetting();
+    const mtpMode = getMtpModeSetting();
 
-    if (deviceType === DEVICE_TYPE.mtp) {
-      switch (selectedMtpMode) {
-        case MTP_MODE.legacy:
-          return this.legacyMtpDataSource.fetchDebugReport();
-
-        case MTP_MODE.kalam:
-        default:
-          return this.kalamMtpDataSource.fetchDebugReport();
-      }
-    }
-
-    // eslint-disable-next-line no-throw-literal
-    throw `fetchDebugReport for deviceType=DEVICE_TYPE.local is unimplemented`;
+    return this._route(
+      'fetchDebugReport',
+      { deviceType, mtpMode },
+      { mtp: (dataSource) => dataSource.fetchDebugReport() }
+    );
   }
 }

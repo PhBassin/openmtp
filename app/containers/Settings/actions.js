@@ -222,8 +222,7 @@ export function setCommonSettings(
   getState
 ) {
   if (typeof initialState[key] === 'undefined') {
-    // eslint-disable-next-line no-throw-literal
-    throw `invalid settings key: ${key}`;
+    throw new Error(`invalid settings key: ${key}`);
   }
 
   return async (dispatch) => {

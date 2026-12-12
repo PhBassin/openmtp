@@ -274,7 +274,11 @@ export const asserts = (condition, message) => {
     return;
   }
 
-  throw message || 'Assertion failed';
+  if (message instanceof Error) {
+    throw message;
+  }
+
+  throw new Error(message || 'Assertion failed');
 };
 
 export const capitalize = (s) => {

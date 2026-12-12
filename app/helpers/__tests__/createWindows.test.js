@@ -60,6 +60,8 @@ const makeFakeWindow = (config = {}, title = config.title) => {
     config,
     calls: [],
     loadURL: jest.fn(),
+    isDestroyed: jest.fn(() => false),
+    destroy: jest.fn(),
     focus: jest.fn(() => win.calls.push('focus')),
     show: jest.fn(() => win.calls.push('show')),
     minimize: jest.fn(() => win.calls.push('minimize')),
@@ -282,19 +284,26 @@ describe.each(STANDARD_WINDOWS)(
 
       BrowserWindow.getAllWindows.mockReturnValue([other, existing]);
 
-      const result = open(name, false);
+      const result = open(name);
 
       expect(result).toBe(existing);
       expect(existing.calls).toEqual(['focus', 'show']);
       expect(other.calls).toEqual([]);
       expect(existing.loadURL).not.toHaveBeenCalled();
-      // current behaviour: a hidden BrowserWindow is still constructed
-      expect(BrowserWindow).toHaveBeenCalledTimes(1);
-      expect(createdWindows[0].loadURL).not.toHaveBeenCalled();
+      expect(BrowserWindow).not.toHaveBeenCalled();
 
       // the matching window is not tracked: the next call looks it up again
       open(name, false);
       expect(BrowserWindow.getAllWindows).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns an untracked window whose title matches without bringing it to front when focus is false', () => {
+      const existing = makeFakeWindow({}, pageTitle);
+
+      BrowserWindow.getAllWindows.mockReturnValue([existing]);
+
+      expect(open(name, false)).toBe(existing);
+      expect(existing.calls).toEqual([]);
     });
 
     it('logs window errors through onerror', () => {
@@ -495,6 +504,36 @@ describe('loadExistingWindow', () => {
     expect(a.calls).toEqual(['focus', 'show']);
     expect(b.calls).toEqual([]);
   });
+
+  it('returns the matching window without focusing nor showing it when focus is false', () => {
+    const win = makeFakeWindow({}, 'Report Bugs');
+
+    expect(windows.loadExistingWindow([win], 'Report Bugs', false)).toBe(win);
+    expect(win.calls).toEqual([]);
+  });
+});
+
+describe('findReportBugsWindow', () => {
+  it('returns the open report bugs window without bringing it to front', () => {
+    const win = makeFakeWindow({}, 'Report Bugs - OpenMTP-test');
+
+    BrowserWindow.getAllWindows.mockReturnValue([
+      makeFakeWindow({}, APP_TITLE),
+      win,
+    ]);
+
+    expect(windows.findReportBugsWindow()).toBe(win);
+    expect(win.calls).toEqual([]);
+  });
+
+  it('returns null without creating a window when it is not open', () => {
+    BrowserWindow.getAllWindows.mockReturnValue([
+      makeFakeWindow({}, APP_TITLE),
+    ]);
+
+    expect(windows.findReportBugsWindow()).toBeNull();
+    expect(BrowserWindow).not.toHaveBeenCalled();
+  });
 });
 
 describe('without the deprecated isRenderedPage parameter', () => {
@@ -610,6 +649,15 @@ describe('shared window helpers', () => {
       expect(BrowserWindow).toHaveBeenCalledTimes(1);
     });
 
+    it('does not throw when the window is closed before it finishes loading', () => {
+      const win = makeOpener()();
+
+      win.emit('closed');
+
+      expect(() => win.emitWeb('did-finish-load')).not.toThrow();
+      expect(win.calls).toEqual([]);
+    });
+
     it('forgets the window once it is closed', () => {
       const openWindow = makeOpener();
       const first = openWindow();
@@ -639,11 +687,58 @@ describe('shared window helpers', () => {
 
       BrowserWindow.getAllWindows.mockReturnValue([existing]);
 
-      const result = makeOpener({ existingWindowTitle: 'My Page' })(false);
+      const result = makeOpener({ existingWindowTitle: 'My Page' })();
 
       expect(result).toBe(existing);
       expect(existing.calls).toEqual(['focus', 'show']);
-      expect(createdWindows[0].loadURL).not.toHaveBeenCalled();
+      expect(existing.loadURL).not.toHaveBeenCalled();
+    });
+
+    it('does not create a window when one matches existingWindowTitle', () => {
+      BrowserWindow.getAllWindows.mockReturnValue([
+        makeFakeWindow({}, 'My Page'),
+      ]);
+
+      makeOpener({ existingWindowTitle: 'My Page' })();
+
+      expect(BrowserWindow).not.toHaveBeenCalled();
+      expect(remote.enable).not.toHaveBeenCalled();
+    });
+
+    it('destroys and forgets a window whose initialization fails', () => {
+      const openWindow = makeOpener();
+      const error = new Error('boom');
+      const broken = makeFakeWindow();
+
+      broken.loadURL.mockImplementation(() => {
+        throw error;
+      });
+      BrowserWindow.mockImplementationOnce(() => broken);
+
+      expect(openWindow()).toBeUndefined();
+      expect(log.error).toHaveBeenCalledWith(
+        error,
+        'createWindows -> testWindow'
+      );
+      expect(broken.destroy).toHaveBeenCalledTimes(1);
+
+      const next = openWindow();
+
+      expect(next).toBe(createdWindows[0]);
+      expect(next.loadURL).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps an open window when bringing it to front fails', () => {
+      const openWindow = makeOpener();
+      const win = openWindow();
+
+      win.focus.mockImplementationOnce(() => {
+        throw new Error('boom');
+      });
+
+      expect(openWindow()).toBeUndefined();
+      expect(win.destroy).not.toHaveBeenCalled();
+      expect(openWindow()).toBe(win);
     });
 
     it('labels its logs with the window name', () => {
