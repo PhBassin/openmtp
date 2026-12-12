@@ -61,7 +61,8 @@ const focusAndShow = (windowObj) => {
  * - When `existingWindowTitle` is given, an untracked window whose title contains it is
  *   returned instead (and brought to front when `focus` is true).
  * - Errors are logged (labelled with `catchLogName`, which defaults to `name`) and
- *   `undefined` is returned.
+ *   `undefined` is returned. A window whose initialization fails is destroyed, so that the
+ *   next call creates a new one.
  */
 export const createWindowOpener = ({
   name,
@@ -73,6 +74,8 @@ export const createWindowOpener = ({
   let windowObj = null;
 
   return (focus = true) => {
+    let newWindow = null;
+
     try {
       if (windowObj) {
         if (focus) {
@@ -94,7 +97,8 @@ export const createWindowOpener = ({
         return existingWindow;
       }
 
-      windowObj = createRemoteEnabledWindow(buildWindowConfig(options));
+      newWindow = createRemoteEnabledWindow(buildWindowConfig(options));
+      windowObj = newWindow;
       windowObj.loadURL(`${PATHS.loadUrlPath}#${route}`);
       windowObj.webContents.on('did-finish-load', () => {
         // windowObj is reset to null once the window is closed
@@ -114,6 +118,14 @@ export const createWindowOpener = ({
       return windowObj;
     } catch (e) {
       log.error(e, `createWindows -> ${catchLogName}`);
+
+      if (newWindow) {
+        windowObj = null;
+
+        if (!newWindow.isDestroyed()) {
+          newWindow.destroy();
+        }
+      }
     }
   };
 };

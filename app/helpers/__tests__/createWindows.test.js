@@ -60,6 +60,8 @@ const makeFakeWindow = (config = {}, title = config.title) => {
     config,
     calls: [],
     loadURL: jest.fn(),
+    isDestroyed: jest.fn(() => false),
+    destroy: jest.fn(),
     focus: jest.fn(() => win.calls.push('focus')),
     show: jest.fn(() => win.calls.push('show')),
     minimize: jest.fn(() => win.calls.push('minimize')),
@@ -701,6 +703,42 @@ describe('shared window helpers', () => {
 
       expect(BrowserWindow).not.toHaveBeenCalled();
       expect(remote.enable).not.toHaveBeenCalled();
+    });
+
+    it('destroys and forgets a window whose initialization fails', () => {
+      const openWindow = makeOpener();
+      const error = new Error('boom');
+      const broken = makeFakeWindow();
+
+      broken.loadURL.mockImplementation(() => {
+        throw error;
+      });
+      BrowserWindow.mockImplementationOnce(() => broken);
+
+      expect(openWindow()).toBeUndefined();
+      expect(log.error).toHaveBeenCalledWith(
+        error,
+        'createWindows -> testWindow'
+      );
+      expect(broken.destroy).toHaveBeenCalledTimes(1);
+
+      const next = openWindow();
+
+      expect(next).toBe(createdWindows[0]);
+      expect(next.loadURL).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps an open window when bringing it to front fails', () => {
+      const openWindow = makeOpener();
+      const win = openWindow();
+
+      win.focus.mockImplementationOnce(() => {
+        throw new Error('boom');
+      });
+
+      expect(openWindow()).toBeUndefined();
+      expect(win.destroy).not.toHaveBeenCalled();
+      expect(openWindow()).toBe(win);
     });
 
     it('labels its logs with the window name', () => {
